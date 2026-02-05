@@ -1,4 +1,3 @@
-
 import React, { useMemo } from 'react';
 import KPICard from '../KPICard';
 import DataTable from '../DataTable';
@@ -44,49 +43,45 @@ const KpiReport: React.FC<KpiReportProps> = ({ kpis, tableRows, theme }) => {
 
         if (!kpiDetails || !summaryKpi) return null;
 
-        let percentage = 0;
-        let isValidPercentage = false;
+        let displayValue = summaryKpi.value;
 
-        if (kpiDetails.kpiNo === '1') {
-            const scoreValue = parseFloat(summaryKpi.value);
-            const targetValue = 15;
-            if (!isNaN(scoreValue) && !isNaN(targetValue) && targetValue > 0) {
-              percentage = (scoreValue / targetValue) * 100;
-              isValidPercentage = true;
-            }
-        } else {
-            const parsed = parseFloat(summaryKpi.value.replace(/[^0-9.-]/g, ''));
-            if (!isNaN(parsed)) {
-                percentage = parsed;
-                isValidPercentage = true;
-            }
+        // Custom formatting logic based on user request
+        if (config.kpiNo === '1') {
+            // Item 1: Display raw score from Column Q with a "%" sign
+            const rawScore = parseFloat(kpiDetails.score) || 0;
+            const formattedScore = rawScore % 1 === 0 ? rawScore.toString() : rawScore.toFixed(2);
+            displayValue = `${formattedScore}%`;
+        } else if (config.kpiNo === '5') {
+            // Item 5: Change unit to "วัน" (Days)
+            const rawValue = parseFloat(summaryKpi.value.replace(/[^0-9.-]/g, '')) || 0;
+            displayValue = `${rawValue % 1 === 0 ? rawValue.toString() : rawValue.toFixed(2)} วัน`;
         }
 
         return {
-            title: getShortKpiTitle(summaryKpi.title, language),
-            value: isValidPercentage ? `${percentage}%` : 'N/A',
+            kpiNo: config.kpiNo,
+            title: summaryKpi.title,
+            value: displayValue,
+            subValue: kpiDetails.kpi.measurement,
+            target: summaryKpi.target,
             icon: getKpiIcon(summaryKpi.title),
             color: config.color,
         } as Kpi;
     }).filter((k): k is Kpi => k !== null);
 
-  }, [kpis, tableRows, language]);
+  }, [kpis, tableRows, language, t]);
 
 
   return (
     <div className="flex flex-col gap-8">
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-6">
         {kpis.map((kpi) => {
-          // Find the matching row to get additional data like measurement or KPI number
           const kpiDetails = tableRows.find(row => row.kpi.title === kpi.title);
           return (
             <KPICard
               key={kpi.title}
               {...kpi}
-              // Use the original title from uploaded data to keep full info (EN + TH)
               title={kpi.title} 
               kpiNo={kpiDetails?.kpiNo}
-              // Add measurement as subValue for better context
               subValue={kpiDetails?.kpi.measurement}
               subValuePosition="inline"
             />

@@ -1,4 +1,3 @@
-
 import React, { useMemo, useState, useEffect } from 'react';
 import { useTranslation } from '../../context/LanguageProvider';
 import { Kpi, ChartDataPoint, LeaveRow } from '../../types';
@@ -46,21 +45,59 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
         return Object.values(row).some(val => String(val).toLowerCase().includes(searchString));
     }), [tableData, searchTerm]);
 
-    const topEmployees = useMemo(() => [...tableData].sort((a, b) => (b.leaveWithoutVacation || 0) - (a.leaveWithoutVacation || 0)).slice(0, 10), [tableData]);
+    // Aggregate leave data by employee for charts to handle cases where one person has multiple records
+    const aggregatedEmployeeStats = useMemo(() => {
+        const statsMap = new Map<string, { 
+            name: string, 
+            leaveWithoutVacation: number, 
+            sickLeave: number, 
+            personalLeave: number 
+        }>();
+
+        tableData.forEach(row => {
+            // Group primarily by trimmed Name + Employee ID if available, otherwise just Name
+            // This is safer for matching records even if IDs are occasionally missing in the Excel rows
+            const cleanName = (row.name || '').trim();
+            const cleanId = (row.employeeId || '').trim();
+            const key = cleanName; // Using Name as primary key for aggregation in summary charts is often more reliable for Excel reports
+            
+            const current = statsMap.get(key) || { 
+                name: row.name, 
+                leaveWithoutVacation: 0, 
+                sickLeave: 0, 
+                personalLeave: 0 
+            };
+            
+            statsMap.set(key, {
+                name: row.name,
+                leaveWithoutVacation: current.leaveWithoutVacation + (Number(row.leaveWithoutVacation) || 0),
+                sickLeave: current.sickLeave + (Number(row.sickLeave) || 0),
+                personalLeave: current.personalLeave + (Number(row.personalLeave) || 0)
+            });
+        });
+
+        return Array.from(statsMap.values());
+    }, [tableData]);
+
+    const topEmployees = useMemo(() => {
+        return [...aggregatedEmployeeStats]
+            .sort((a, b) => b.leaveWithoutVacation - a.leaveWithoutVacation)
+            .slice(0, 10);
+    }, [aggregatedEmployeeStats]);
     
-    const topSickLeaveEmployees = useMemo(() => 
-        [...tableData]
-        .filter(e => e.sickLeave > 0)
-        .sort((a, b) => (b.sickLeave || 0) - (a.sickLeave || 0))
-        .slice(0, 10), 
-    [tableData]);
+    const topSickLeaveEmployees = useMemo(() => {
+        return [...aggregatedEmployeeStats]
+            .filter(e => e.sickLeave > 0)
+            .sort((a, b) => b.sickLeave - a.sickLeave)
+            .slice(0, 10);
+    }, [aggregatedEmployeeStats]);
     
-    const topPersonalLeaveEmployees = useMemo(() => 
-        [...tableData]
-        .filter(e => e.personalLeave > 0)
-        .sort((a, b) => (b.personalLeave || 0) - (a.personalLeave || 0))
-        .slice(0, 10), 
-    [tableData]);
+    const topPersonalLeaveEmployees = useMemo(() => {
+        return [...aggregatedEmployeeStats]
+            .filter(e => e.personalLeave > 0)
+            .sort((a, b) => b.personalLeave - a.personalLeave)
+            .slice(0, 10);
+    }, [aggregatedEmployeeStats]);
     
     const topLeaveTypes = useMemo(() => {
         const leaveTypes: { [key: string]: number } = {
@@ -71,10 +108,10 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
         };
     
         tableData.forEach(row => {
-            leaveTypes[t('leaveTypeSick')] += (row.sickLeave || 0);
-            leaveTypes[t('leaveTypePersonal')] += (row.personalLeave || 0);
-            leaveTypes[t('leaveTypeBirthday')] += (row.birthdayLeave || 0);
-            leaveTypes[t('leaveTypeOther')] += (row.otherLeave || 0);
+            leaveTypes[t('leaveTypeSick')] += (Number(row.sickLeave) || 0);
+            leaveTypes[t('leaveTypePersonal')] += (Number(row.personalLeave) || 0);
+            leaveTypes[t('leaveTypeBirthday')] += (Number(row.birthdayLeave) || 0);
+            leaveTypes[t('leaveTypeOther')] += (Number(row.otherLeave) || 0);
         });
     
         return Object.entries(leaveTypes)
@@ -86,45 +123,37 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
         const totals: { [key: string]: number } = {};
         tableData.forEach(row => {
             const department = row.department || 'Unknown';
-            totals[department] = (totals[department] || 0) + (row.leaveWithoutVacation || 0);
+            totals[department] = (totals[department] || 0) + (Number(row.leaveWithoutVacation) || 0);
         });
-        return Object.entries(totals).map(([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total).slice(0, 5);
+        return Object.entries(totals)
+            .map(([name, total]) => ({ name, total }))
+            .sort((a, b) => b.total - a.total)
+            .slice(0, 5);
     }, [tableData]);
 
     const employeesWithNoLeave = useMemo(() => {
-        if (!tableData || tableData.length === 0) {
-            return [];
-        }
+        if (!tableData || tableData.length === 0) return [];
 
         let lastMonthWithData = -1;
-        // Find the most recent month across all data that has any leave recorded
         tableData.forEach(row => {
             for (let i = 11; i >= 0; i--) {
                 if (row.monthlyLeave[i] > 0) {
-                    if (i > lastMonthWithData) {
-                        lastMonthWithData = i;
-                    }
+                    if (i > lastMonthWithData) lastMonthWithData = i;
                     break; 
                 }
             }
         });
 
-        // If no leave was taken by anyone all year, assume the whole year data is relevant.
-        // We'll check the last 6 months of the year in this case.
-        if (lastMonthWithData === -1) {
-            lastMonthWithData = 11; 
-        }
+        if (lastMonthWithData === -1) lastMonthWithData = 11; 
 
         const endMonthIndex = lastMonthWithData;
         const startMonthIndex = Math.max(0, endMonthIndex - 5);
         
         return tableData.filter(employee => {
-            // Check only the last 6 relevant months
             const leaveInPeriod = employee.monthlyLeave.slice(startMonthIndex, endMonthIndex + 1);
             const totalLeave = leaveInPeriod.reduce((sum, current) => sum + current, 0);
             return totalLeave === 0;
         });
-
     }, [tableData]);
 
     const groupedData = useMemo(() => {
@@ -135,7 +164,7 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
                 groups[dept] = { rows: [], totalLeave: 0 };
             }
             groups[dept].rows.push(row);
-            groups[dept].totalLeave += row.leaveWithoutVacation || 0;
+            groups[dept].totalLeave += Number(row.leaveWithoutVacation) || 0;
         });
         return Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0]));
     }, [filteredData]);
@@ -160,7 +189,7 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
             }
             return newSet;
         });
-        setExpandedEmployeeId(null); // Collapse employee row when department is toggled
+        setExpandedEmployeeId(null);
     };
 
     const handleEmployeeToggle = (employeeId: string) => {
@@ -180,8 +209,8 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
         const departmentTotals: { [key: string]: number } = {};
         tableData.forEach(row => {
             const dept = row.department || 'Unknown';
-            const leaveDays = row[leaveKey] as number;
-            if (typeof leaveDays === 'number') {
+            const leaveDays = Number(row[leaveKey] as number);
+            if (!isNaN(leaveDays)) {
                 departmentTotals[dept] = (departmentTotals[dept] || 0) + leaveDays;
             }
         });
@@ -206,11 +235,11 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
         };
 
         departmentData.forEach(row => {
-            leaveTypes[t('leaveTypeVacation')] += (row.vacationUsed || 0);
-            leaveTypes[t('leaveTypeSick')] += (row.sickLeave || 0);
-            leaveTypes[t('leaveTypePersonal')] += (row.personalLeave || 0);
-            leaveTypes[t('leaveTypeBirthday')] += (row.birthdayLeave || 0);
-            leaveTypes[t('leaveTypeOther')] += (row.otherLeave || 0);
+            leaveTypes[t('leaveTypeVacation')] += (Number(row.vacationUsed) || 0);
+            leaveTypes[t('leaveTypeSick')] += (Number(row.sickLeave) || 0);
+            leaveTypes[t('leaveTypePersonal')] += (Number(row.personalLeave) || 0);
+            leaveTypes[t('leaveTypeBirthday')] += (Number(row.birthdayLeave) || 0);
+            leaveTypes[t('leaveTypeOther')] += (Number(row.otherLeave) || 0);
         });
 
         const details = Object.entries(leaveTypes)
@@ -242,20 +271,20 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-lg p-6 h-[480px]">
+                <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-lg p-6 h-[520px]">
                     <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6">{t('top10SickLeaveEmployees')}</h3>
                     <ResponsiveContainer width="100%" height="90%">
                         <BarChart
                             layout="vertical"
                             data={topSickLeaveEmployees}
-                            margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+                            margin={{ top: 5, right: 60, left: 20, bottom: 5 }}
                         >
                             <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? '#334155' : '#E2E8F0'} />
-                            <XAxis type="number" stroke={tickColor} tick={{ fill: tickColor }} tickFormatter={(value: number) => value.toFixed(2)}/>
+                            <XAxis type="number" stroke={tickColor} tick={{ fill: tickColor }} tickFormatter={(value: number) => value.toFixed(1)}/>
                             <YAxis
                                 type="category" dataKey="name" stroke={tickColor}
-                                tick={{ fill: tickColor, fontSize: 12 }}
-                                width={120} interval={0}
+                                tick={{ fill: tickColor, fontSize: 11 }}
+                                width={250} interval={0}
                             />
                             <Tooltip
                                 cursor={{ fill: theme === 'dark' ? 'rgba(100, 116, 139, 0.1)' : 'rgba(203, 213, 225, 0.2)' }}
@@ -265,58 +294,26 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
                                 }}
                                 formatter={(value: number) => value.toFixed(2)}
                             />
-                            <Bar dataKey="sickLeave" name={t('days')} fill="#EF4444">
-                                <LabelList dataKey="sickLeave" position="right" style={{ fill: tickColor, fontSize: 12 }} formatter={(value: number) => value.toFixed(2)} />
+                            <Bar dataKey="sickLeave" name={t('days')} fill="#EF4444" radius={[0, 4, 4, 0]}>
+                                <LabelList dataKey="sickLeave" position="right" style={{ fill: tickColor, fontSize: 11, fontWeight: 'bold' }} formatter={(value: number) => value.toFixed(2)} />
                             </Bar>
                         </BarChart>
                     </ResponsiveContainer>
                 </div>
-                <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-lg p-6 h-[480px]">
-                    <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6">{t('top10PersonalLeaveEmployees')}</h3>
-                    <ResponsiveContainer width="100%" height="90%">
-                        <BarChart
-                            layout="vertical"
-                            data={topPersonalLeaveEmployees}
-                            margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-                        >
-                            <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? '#334155' : '#E2E8F0'} />
-                            <XAxis type="number" stroke={tickColor} tick={{ fill: tickColor }} tickFormatter={(value: number) => value.toFixed(2)}/>
-                            <YAxis
-                                type="category" dataKey="name" stroke={tickColor}
-                                tick={{ fill: tickColor, fontSize: 12 }}
-                                width={120} interval={0}
-                            />
-                            <Tooltip
-                                cursor={{ fill: theme === 'dark' ? 'rgba(100, 116, 139, 0.1)' : 'rgba(203, 213, 225, 0.2)' }}
-                                contentStyle={{
-                                    backgroundColor: theme === 'dark' ? '#1E293B' : '#FFFFFF',
-                                    borderColor: theme === 'dark' ? '#334155' : '#E2E8F0',
-                                }}
-                                formatter={(value: number) => value.toFixed(2)}
-                            />
-                            <Bar dataKey="personalLeave" name={t('days')} fill="#F59E0B">
-                                <LabelList dataKey="personalLeave" position="right" style={{ fill: tickColor, fontSize: 12 }} formatter={(value: number) => value.toFixed(2)} />
-                            </Bar>
-                        </BarChart>
-                    </ResponsiveContainer>
-                </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-lg p-6 h-[480px]">
+                <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-lg p-6 h-[520px]">
                     <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6">{t('top10LeaveEmployees')}</h3>
                     <ResponsiveContainer width="100%" height="90%">
                         <BarChart
                             layout="vertical"
                             data={topEmployees}
-                            margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+                            margin={{ top: 5, right: 60, left: 20, bottom: 5 }}
                         >
                             <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? '#334155' : '#E2E8F0'} />
                             <XAxis type="number" stroke={tickColor} tick={{ fill: tickColor }} tickFormatter={(value: number) => value.toFixed(1)} />
                             <YAxis
                                 type="category" dataKey="name" stroke={tickColor}
-                                tick={{ fill: tickColor, fontSize: 12 }}
-                                width={120} interval={0}
+                                tick={{ fill: tickColor, fontSize: 11 }}
+                                width={250} interval={0}
                             />
                             <Tooltip
                                 cursor={{ fill: theme === 'dark' ? 'rgba(100, 116, 139, 0.1)' : 'rgba(203, 213, 225, 0.2)' }}
@@ -326,37 +323,8 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
                                 }}
                                 formatter={(value: number) => `${value.toFixed(2)} ${t('days')}`}
                             />
-                            <Bar dataKey="leaveWithoutVacation" name={t('days')} fill="#6366F1">
-                                <LabelList dataKey="leaveWithoutVacation" position="right" style={{ fill: tickColor, fontSize: 12 }} formatter={(value: number) => value.toFixed(2)} />
-                            </Bar>
-                        </BarChart>
-                    </ResponsiveContainer>
-                </div>
-                <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-lg p-6 h-[480px]">
-                    <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6">{t('top5LeaveDepartments')}</h3>
-                    <ResponsiveContainer width="100%" height="90%">
-                        <BarChart
-                            layout="vertical"
-                            data={topDepartments}
-                            margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-                        >
-                            <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? '#334155' : '#E2E8F0'} />
-                            <XAxis type="number" stroke={tickColor} tick={{ fill: tickColor }} tickFormatter={(value: number) => value.toFixed(1)} />
-                            <YAxis
-                                type="category" dataKey="name" stroke={tickColor}
-                                tick={{ fill: tickColor, fontSize: 12 }}
-                                width={120} interval={0}
-                            />
-                            <Tooltip
-                                cursor={{ fill: theme === 'dark' ? 'rgba(100, 116, 139, 0.1)' : 'rgba(203, 213, 225, 0.2)' }}
-                                contentStyle={{
-                                    backgroundColor: theme === 'dark' ? '#1E293B' : '#FFFFFF',
-                                    borderColor: theme === 'dark' ? '#334155' : '#E2E8F0',
-                                }}
-                                formatter={(value: number) => `${value.toFixed(2)} ${t('days')}`}
-                            />
-                            <Bar dataKey="total" name={t('days')} fill="#8B5CF6">
-                                <LabelList dataKey="total" position="right" style={{ fill: tickColor, fontSize: 12 }} formatter={(value: number) => value.toFixed(2)} />
+                            <Bar dataKey="leaveWithoutVacation" name={t('days')} fill="#6366F1" radius={[0, 4, 4, 0]}>
+                                <LabelList dataKey="leaveWithoutVacation" position="right" style={{ fill: tickColor, fontSize: 11, fontWeight: 'bold' }} formatter={(value: number) => value.toFixed(2)} />
                             </Bar>
                         </BarChart>
                     </ResponsiveContainer>
@@ -369,21 +337,21 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
                 <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-lg flex flex-col h-[480px]">
                     <div className="p-6 border-b border-light-border dark:border-dark-border"><h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary">{t('noLeave6MonthsTitle')}</h3></div>
                     <div className="overflow-auto">
-                        <table className="w-full text-left">
+                        <table className="w-full text-left text-sm">
                             <thead>
                                 <tr className="border-b border-light-border dark:border-dark-border">
-                                    <th className="p-4 text-sm font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">#</th>
-                                    <th className="p-4 text-sm font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">{t('headerName')}</th>
-                                    <th className="p-4 text-sm font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">{t('headerDepartment')}</th>
+                                    <th className="p-4 text-xs font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">#</th>
+                                    <th className="p-4 text-xs font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">{t('headerName')}</th>
+                                    <th className="p-4 text-xs font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">{t('headerDepartment')}</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-light-border dark:divide-dark-border">
                                 {employeesWithNoLeave.length > 0 ? (
                                     employeesWithNoLeave.map((e, i) => (
                                         <tr key={e.employeeId} className="hover:bg-slate-50 dark:hover:bg-dark-bg/50 transition-colors">
-                                            <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary font-medium">{i + 1}</td>
-                                            <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary truncate" title={e.name}>{e.name}</td>
-                                            <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary">{e.department}</td>
+                                            <td className="p-4 text-xs text-light-text-primary dark:text-dark-text-primary font-medium">{i + 1}</td>
+                                            <td className="p-4 text-xs text-light-text-primary dark:text-dark-text-primary truncate" title={e.name}>{e.name}</td>
+                                            <td className="p-4 text-xs text-light-text-primary dark:text-dark-text-primary">{e.department}</td>
                                         </tr>
                                     ))
                                 ) : (
@@ -399,7 +367,7 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
                 </div>
                 <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-lg flex flex-col h-[480px]">
                     <div className="p-6 border-b border-light-border dark:border-dark-border"><h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary">{t('top5LeaveTypes')}</h3></div>
-                    <div className="overflow-auto"><table className="w-full text-left"><thead><tr className="border-b border-light-border dark:border-dark-border"><th className="p-4 text-sm font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">#</th><th className="p-4 text-sm font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">{t('leaveType')}</th><th className="p-4 text-sm font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase text-right">{t('days')}</th></tr></thead><tbody className="divide-y divide-light-border dark:divide-dark-border">{topLeaveTypes.map((lt, i) => <tr key={lt.name} className="hover:bg-slate-50 dark:hover:bg-dark-bg/50 transition-colors cursor-pointer" onClick={() => handleLeaveTypeClick(lt.name)}><td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary font-medium">{i+1}</td><td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary">{lt.name}</td><td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary text-right font-semibold">{lt.total.toFixed(2)}</td></tr>)}</tbody></table></div>
+                    <div className="overflow-auto"><table className="w-full text-left text-sm"><thead><tr className="border-b border-light-border dark:border-dark-border"><th className="p-4 text-xs font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">#</th><th className="p-4 text-xs font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">{t('leaveType')}</th><th className="p-4 text-xs font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase text-right">{t('days')}</th></tr></thead><tbody className="divide-y divide-light-border dark:divide-dark-border">{topLeaveTypes.map((lt, i) => <tr key={lt.name} className="hover:bg-slate-50 dark:hover:bg-dark-bg/50 transition-colors cursor-pointer" onClick={() => handleLeaveTypeClick(lt.name)}><td className="p-4 text-xs text-light-text-primary dark:text-dark-text-primary font-medium">{i+1}</td><td className="p-4 text-xs text-light-text-primary dark:text-dark-text-primary">{lt.name}</td><td className="p-4 text-xs text-light-text-primary dark:text-dark-text-primary text-right font-semibold">{lt.total.toFixed(2)}</td></tr>)}</tbody></table></div>
                 </div>
             </div>
 
@@ -444,43 +412,42 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
                                                 <React.Fragment key={row.id}>
                                                     <tr className="hover:bg-slate-50 dark:hover:bg-dark-bg/50 transition-colors cursor-pointer" onClick={() => handleEmployeeToggle(row.id)}>
                                                         <td className="p-4"><ChevronDownIcon className={`h-5 w-5 transition-transform duration-200 text-light-text-secondary dark:text-dark-text-secondary ${isEmployeeExpanded ? 'rotate-180' : ''}`} /></td>
-                                                        <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary whitespace-nowrap">{row.id}</td>
-                                                        <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary whitespace-nowrap">{row.name}</td>
-                                                        <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary whitespace-nowrap">{row.position}</td>
-                                                        <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary whitespace-nowrap">{row.department}</td>
-                                                        <td className="p-4 text-sm font-bold text-brand-primary whitespace-nowrap text-right">{(row.leaveWithoutVacation || 0).toFixed(2)}</td>
+                                                        <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary whitespace-nowrap font-medium">{row.name}</td>
+                                                        <td className="p-4 text-sm text-light-text-secondary dark:text-dark-text-secondary whitespace-nowrap">{row.position}</td>
+                                                        <td className="p-4 text-sm text-light-text-secondary dark:text-dark-text-secondary whitespace-nowrap">{row.department}</td>
+                                                        <td className="p-4 text-sm font-bold text-brand-primary whitespace-nowrap text-right">{(Number(row.leaveWithoutVacation) || 0).toFixed(2)}</td>
                                                     </tr>
                                                     {isEmployeeExpanded && (
                                                         <tr className="bg-slate-200/50 dark:bg-dark-bg/50">
                                                             <td colSpan={headers.length + 1} className="p-0">
                                                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 bg-light-bg dark:bg-dark-bg/50 p-6">
                                                                     <div>
-                                                                        <h4 className="font-semibold mb-3 text-light-text-primary dark:text-dark-text-primary">{t('monthlyData')}</h4>
+                                                                        <h4 className="font-semibold mb-3 text-light-text-primary dark:text-dark-text-primary border-b border-light-border dark:border-dark-border pb-1">{t('monthlyData')}</h4>
                                                                         <div className="grid grid-cols-4 gap-3">
                                                                             {row.monthlyLeave.map((leave, index) => (
-                                                                                <DetailItem key={index} label={monthNames[index]} value={leave.toFixed(2)} />
+                                                                                <DetailItem key={index} label={monthNames[index]} value={(Number(leave) || 0).toFixed(2)} />
                                                                             ))}
                                                                         </div>
                                                                     </div>
                                                                     <div>
-                                                                        <h4 className="font-semibold mb-3 text-light-text-primary dark:text-dark-text-primary">{t('leaveTypeVacation')}</h4>
+                                                                        <h4 className="font-semibold mb-3 text-light-text-primary dark:text-dark-text-primary border-b border-light-border dark:border-dark-border pb-1">{t('leaveTypeVacation')}</h4>
                                                                         <div className="space-y-3">
-                                                                            <DetailItem label={t('headerVacCarried')} value={row.vacationCarriedOver.toFixed(2)} />
-                                                                            <DetailItem label={t('headerVacEntitled')} value={row.vacationEntitlement.toFixed(2)} />
-                                                                            <DetailItem label={t('headerTotalVac')} value={row.totalVacation.toFixed(2)} />
-                                                                            <DetailItem label={t('headerVacUsed')} value={row.vacationUsed.toFixed(2)} />
-                                                                            <DetailItem label={t('headerVacAccrued')} value={row.vacationAccrued.toFixed(2)} />
+                                                                            <DetailItem label={t('headerVacCarried')} value={(Number(row.vacationCarriedOver) || 0).toFixed(2)} />
+                                                                            <DetailItem label={t('headerVacEntitled')} value={(Number(row.vacationEntitlement) || 0).toFixed(2)} />
+                                                                            <DetailItem label={t('headerTotalVac')} value={(Number(row.totalVacation) || 0).toFixed(2)} />
+                                                                            <DetailItem label={t('headerVacUsed')} value={(Number(row.vacationUsed) || 0).toFixed(2)} />
+                                                                            <DetailItem label={t('headerVacAccrued')} value={(Number(row.vacationAccrued) || 0).toFixed(2)} />
                                                                         </div>
                                                                     </div>
                                                                     <div>
-                                                                         <h4 className="font-semibold mb-3 text-light-text-primary dark:text-dark-text-primary">{t('leaveTypeOther')}</h4>
+                                                                         <h4 className="font-semibold mb-3 text-light-text-primary dark:text-dark-text-primary border-b border-light-border dark:border-dark-border pb-1">{t('leaveTypeOther')}</h4>
                                                                         <div className="space-y-3">
-                                                                            <DetailItem label={t('headerLeaveNoVac')} value={row.leaveWithoutVacation.toFixed(2)} />
-                                                                            <DetailItem label={t('headerLeaveWithVac')} value={row.totalLeaveWithVacation.toFixed(2)} />
-                                                                            <DetailItem label={t('headerSick')} value={row.sickLeave.toFixed(2)} />
-                                                                            <DetailItem label={t('headerPersonal')} value={row.personalLeave.toFixed(2)} />
-                                                                            <DetailItem label={t('headerBirthday')} value={row.birthdayLeave.toFixed(2)} />
-                                                                            <DetailItem label={t('headerOther')} value={row.otherLeave.toFixed(2)} />
+                                                                            <DetailItem label={t('headerLeaveNoVac')} value={(Number(row.leaveWithoutVacation) || 0).toFixed(2)} />
+                                                                            <DetailItem label={t('headerLeaveWithVac')} value={(Number(row.totalLeaveWithVacation) || 0).toFixed(2)} />
+                                                                            <DetailItem label={t('headerSick')} value={(Number(row.sickLeave) || 0).toFixed(2)} />
+                                                                            <DetailItem label={t('headerPersonal')} value={(Number(row.personalLeave) || 0).toFixed(2)} />
+                                                                            <DetailItem label={t('headerBirthday')} value={(Number(row.birthdayLeave) || 0).toFixed(2)} />
+                                                                            <DetailItem label={t('headerOther')} value={(Number(row.otherLeave) || 0).toFixed(2)} />
                                                                         </div>
                                                                     </div>
                                                                 </div>
@@ -503,146 +470,6 @@ const LeaveReport: React.FC<LeaveReportProps> = ({ tableData, kpis, chartData, t
                     </table>
                 </div>
             </div>
-            {selectedTopEmployee && (
-                <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setSelectedTopEmployee(null)}>
-                    <div 
-                        className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-2xl max-w-lg w-full"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="p-6 border-b border-light-border dark:border-dark-border flex justify-between items-start">
-                            <div>
-                                <h2 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary">
-                                    {t('leaveDetailsModalTitle')}
-                                </h2>
-                                <p className="text-light-text-secondary dark:text-dark-text-secondary mt-1">
-                                    {selectedTopEmployee.name}
-                                </p>
-                            </div>
-                            <button
-                                onClick={() => setSelectedTopEmployee(null)}
-                                className="p-2 hover:bg-light-bg dark:hover:bg-dark-bg rounded-lg transition-colors"
-                                aria-label={t('close')}
-                            >
-                                <XMarkIcon className="h-6 w-6 text-light-text-secondary dark:text-dark-text-secondary" />
-                            </button>
-                        </div>
-                        <div className="p-6">
-                            <p className="text-sm text-light-text-secondary dark:text-dark-text-secondary mb-4">
-                                {t('leaveSummaryNote')}
-                            </p>
-                            <div className="space-y-3">
-                                {[
-                                    { label: t('leaveTypeVacation'), value: selectedTopEmployee.vacationUsed },
-                                    { label: t('leaveTypeSick'), value: selectedTopEmployee.sickLeave },
-                                    { label: t('leaveTypePersonal'), value: selectedTopEmployee.personalLeave },
-                                    { label: t('leaveTypeBirthday'), value: selectedTopEmployee.birthdayLeave },
-                                    { label: t('leaveTypeOther'), value: selectedTopEmployee.otherLeave },
-                                ].map(item => (
-                                    <div key={item.label} className="flex justify-between items-center bg-light-bg dark:bg-dark-bg p-3 rounded-md">
-                                        <span className="font-medium text-light-text-primary dark:text-dark-text-primary">{item.label}</span>
-                                        <span className="font-bold text-brand-primary">{item.value.toFixed(2)} {t('days')}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                         <div className="p-6 border-t border-light-border dark:border-dark-border flex justify-end">
-                            <button
-                                onClick={() => setSelectedTopEmployee(null)}
-                                className="px-6 py-2 bg-brand-primary text-white font-semibold rounded-lg hover:bg-indigo-500 transition-colors duration-300"
-                            >
-                                {t('close')}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-            {selectedLeaveType && (
-                 <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setSelectedLeaveType(null)}>
-                    <div 
-                        className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="p-6 border-b border-light-border dark:border-dark-border flex justify-between items-start">
-                            <h2 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary">
-                                {`${selectedLeaveType}: ${t('leaveTypeDetailsModalTitle')}`}
-                            </h2>
-                            <button onClick={() => setSelectedLeaveType(null)} className="p-2 hover:bg-light-bg dark:hover:bg-dark-bg rounded-lg"><XMarkIcon className="h-6 w-6" /></button>
-                        </div>
-                        <div className="p-6 overflow-y-auto">
-                            <table className="w-full text-left">
-                                <thead className="sticky top-0 bg-light-card dark:bg-dark-card">
-                                    <tr className="border-b border-light-border dark:border-dark-border">
-                                        <th className="p-3 text-sm font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">{t('department')}</th>
-                                        <th className="p-3 text-sm font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase text-right">{t('days')}</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-light-border dark:divide-dark-border">
-                                    {leaveTypeDetails.map(detail => (
-                                        <tr key={detail.department}>
-                                            <td className="p-3 text-sm text-light-text-primary dark:text-dark-text-primary">{detail.department}</td>
-                                            <td className="p-3 text-sm text-light-text-primary dark:text-dark-text-primary text-right font-semibold">{detail.days.toFixed(2)}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                        <div className="p-6 mt-auto border-t border-light-border dark:border-dark-border flex justify-end">
-                             <button
-                                onClick={() => setSelectedLeaveType(null)}
-                                className="px-6 py-2 bg-brand-primary text-white font-semibold rounded-lg hover:bg-indigo-500 transition-colors duration-300"
-                            >
-                                {t('close')}
-                            </button>
-                        </div>
-                    </div>
-                 </div>
-            )}
-            {selectedDepartment && (
-                 <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setSelectedDepartment(null)}>
-                    <div 
-                        className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="p-6 border-b border-light-border dark:border-dark-border flex justify-between items-start">
-                            <div>
-                                <h2 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary">
-                                    {t('departmentLeaveDetailsModalTitle')}
-                                </h2>
-                                <p className="text-light-text-secondary dark:text-dark-text-secondary mt-1">
-                                    {selectedDepartment}
-                                </p>
-                            </div>
-                            <button onClick={() => setSelectedDepartment(null)} className="p-2 hover:bg-light-bg dark:hover:bg-dark-bg rounded-lg"><XMarkIcon className="h-6 w-6" /></button>
-                        </div>
-                        <div className="p-6 overflow-y-auto">
-                            <table className="w-full text-left">
-                                <thead className="sticky top-0 bg-light-card dark:bg-dark-card">
-                                    <tr className="border-b border-light-border dark:border-dark-border">
-                                        <th className="p-3 text-sm font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">{t('leaveType')}</th>
-                                        <th className="p-3 text-sm font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase text-right">{t('days')}</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-light-border dark:divide-dark-border">
-                                    {departmentLeaveDetails.map(detail => (
-                                        <tr key={detail.leaveType}>
-                                            <td className="p-3 text-sm text-light-text-primary dark:text-dark-text-primary">{detail.leaveType}</td>
-                                            <td className="p-3 text-sm text-light-text-primary dark:text-dark-text-primary text-right font-semibold">{detail.days.toFixed(2)}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                        <div className="p-6 mt-auto border-t border-light-border dark:border-dark-border flex justify-end">
-                             <button
-                                onClick={() => setSelectedDepartment(null)}
-                                className="px-6 py-2 bg-brand-primary text-white font-semibold rounded-lg hover:bg-indigo-500 transition-colors duration-300"
-                            >
-                                {t('close')}
-                            </button>
-                        </div>
-                    </div>
-                 </div>
-            )}
         </div>
     );
 };

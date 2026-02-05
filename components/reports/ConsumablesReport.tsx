@@ -1,6 +1,4 @@
-
 import React, { useMemo, useState, useRef, useEffect } from 'react';
-// FIX: Import 'ResponsiveContainer' and 'Tooltip' from 'recharts' to resolve 'Cannot find name' errors.
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { useTranslation } from '../../context/LanguageProvider';
 import { Kpi, ChartDataPoint, ConsumableRow } from '../../types';
@@ -10,31 +8,39 @@ import { DocumentTextIcon, MagnifyingGlassIcon, ChevronDownIcon, XMarkIcon } fro
 import { parseValue } from '../../constants';
 
 interface ConsumablesReportProps {
-    tableData: ConsumableRow[];
-    kpis: Kpi[];
-    chartData: ChartDataPoint[];
-    topItems: { name: string; frequency: number; totalCost: number; material: string; }[];
+    tableData?: ConsumableRow[];
+    kpis?: Kpi[];
+    chartData?: ChartDataPoint[];
+    topItems?: { name: string; frequency: number; totalCost: number; material: string; }[];
     theme: 'light' | 'dark';
 }
 
-const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, chartData, topItems, theme }) => {
+const RADIAN: number = Math.PI / 180;
+
+const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ 
+    tableData = [], 
+    kpis = [], 
+    chartData = [], 
+    topItems = [], 
+    theme 
+}) => {
     const { t } = useTranslation();
     const [searchTerm, setSearchTerm] = useState('');
     const [componentOrder, setComponentOrder] = useState<string[]>([]);
     const [expandedMonths, setExpandedMonths] = useState<Set<string>>(new Set());
     const [selectedTopItem, setSelectedTopItem] = useState<{ name: string; material: string } | null>(null);
     const [topItemDetails, setTopItemDetails] = useState<{ department: string; totalCost: number }[]>([]);
-    const [selectedYear, setSelectedYear] = useState<number | null>(null);
+    // Default to year 2026 (2569 BE)
+    const [selectedYear, setSelectedYear] = useState<number | null>(2026);
 
     useEffect(() => {
         const initialKpiIds = kpis.map((_, index) => `kpi-${index}`);
         const initialWidgetIds = ['monthlyCost', 'costByDept', 'topItems'];
         
-        const currentKpiIds = componentOrder.filter(id => id.startsWith('kpi-'));
-        if (componentOrder.length === 0 || currentKpiIds.length !== kpis.length) {
+        if (componentOrder.length === 0 || componentOrder.length !== (kpis.length + initialWidgetIds.length)) {
           setComponentOrder([...initialKpiIds, ...initialWidgetIds]);
         }
-    }, [kpis, componentOrder]);
+    }, [kpis.length]);
 
     const dragItem = useRef<number | null>(null);
     const dragOverItem = useRef<number | null>(null);
@@ -101,9 +107,33 @@ const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, 
 
     const formatMonthForDisplay = (monthKey: string) => {
         const [year, month] = monthKey.split('-');
+        if (!year || !month) return monthKey;
         const date = new Date(Number(year), Number(month) - 1);
         return date.toLocaleString('default', { month: 'long', year: 'numeric' });
     };
+
+    // Format chart data to use readable month names instead of YYYY-MM
+    const formattedChartData = useMemo(() => {
+        const longMonthKeys = [
+            'monthJanLong', 'monthFebLong', 'monthMarLong', 'monthAprLong', 'monthMayLong', 'monthJunLong',
+            'monthJulLong', 'monthAugLong', 'monthSepLong', 'monthOctLong', 'monthNovLong', 'monthDecLong'
+        ];
+        
+        return chartData.map(point => {
+            // point.name is likely in YYYY-MM format from App.tsx
+            const parts = String(point.name).split('-');
+            if (parts.length === 2) {
+                const monthIndex = parseInt(parts[1], 10) - 1;
+                if (monthIndex >= 0 && monthIndex < 12) {
+                    return {
+                        ...point,
+                        name: t(longMonthKeys[monthIndex] as any)
+                    };
+                }
+            }
+            return point;
+        });
+    }, [chartData, t]);
     
     const groupedData = useMemo(() => {
         let data = tableData;
@@ -120,11 +150,18 @@ const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, 
         const groups: { [key: string]: { rows: ConsumableRow[], totalCost: number, totalItems: number } } = {};
 
         data.forEach(row => {
-            const parts = row.date.split('/');
+            const parts = (row.date || '').split(/[\/\-.]/);
             if (parts.length === 3) {
-                const year = parts[2];
-                const month = parts[1].padStart(2, '0');
-                const monthKey = `${year}-${month}`;
+                let year, month;
+                if (parts[2].length === 4) {
+                    year = parts[2]; month = parts[1];
+                } else if (parts[0].length === 4) {
+                    year = parts[0]; month = parts[1];
+                } else {
+                    year = '20' + parts[2]; month = parts[1];
+                }
+                
+                const monthKey = `${year}-${(month || '').padStart(2, '0')}`;
 
                 if (!groups[monthKey]) {
                     groups[monthKey] = { rows: [], totalCost: 0, totalItems: 0 };
@@ -133,6 +170,13 @@ const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, 
                 groups[monthKey].rows.push(row);
                 groups[monthKey].totalCost += parseValue(row.totalPrice) || 0;
                 groups[monthKey].totalItems += 1;
+            } else {
+                const fallbackKey = 'Other';
+                if (!groups[fallbackKey]) {
+                    groups[fallbackKey] = { rows: [], totalCost: 0, totalItems: 0 };
+                }
+                groups[fallbackKey].rows.push(row);
+                groups[fallbackKey].totalCost += parseValue(row.totalPrice) || 0;
             }
         });
         
@@ -144,8 +188,6 @@ const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, 
     useEffect(() => {
         if (sortedMonthKeys.length > 0) {
             setExpandedMonths(new Set([sortedMonthKeys[0]]));
-        } else {
-            setExpandedMonths(new Set());
         }
     }, [sortedMonthKeys]);
 
@@ -175,69 +217,89 @@ const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, 
     const availableYears = useMemo(() => {
         if (!tableData) return [];
         const years = new Set(tableData.map(row => {
-            const parts = row.date.split('/');
-            return parts.length === 3 ? parseInt(parts[2], 10) : null;
+            const parts = (row.date || '').split(/[\/\-.]/);
+            if (parts.length === 3) {
+                const y = parts[2].length === 4 ? parseInt(parts[2], 10) : (parts[0].length === 4 ? parseInt(parts[0], 10) : null);
+                return y;
+            }
+            return null;
         }).filter((y): y is number => y !== null));
         return Array.from(years).sort((a, b) => b - a);
     }, [tableData]);
 
     useEffect(() => {
-        if (availableYears.length > 0 && selectedYear === null) {
-            setSelectedYear(availableYears[0]);
+        if (availableYears.length > 0 && (selectedYear === null || !availableYears.includes(selectedYear))) {
+            // Only override if selectedYear is null OR not present in newly uploaded data
+            if (availableYears.includes(2026)) {
+                setSelectedYear(2026);
+            } else {
+                setSelectedYear(availableYears[0]);
+            }
         }
-    }, [availableYears, selectedYear]);
+    }, [availableYears]);
 
     const costByDept = useMemo(() => {
         if (!selectedYear) return [];
         const filteredData = tableData.filter(row => {
-            const parts = row.date.split('/');
-            return parts.length === 3 && parseInt(parts[2], 10) === selectedYear;
+            const parts = (row.date || '').split(/[\/\-.]/);
+            if (parts.length === 3) {
+                const year = parts[2].length === 4 ? parseInt(parts[2], 10) : (parts[0].length === 4 ? parseInt(parts[0], 10) : null);
+                return year === selectedYear;
+            }
+            return false;
         });
         const costByDeptMap = filteredData.reduce((acc, row) => {
             const key = row.department || 'Unknown';
             acc[key] = (acc[key] || 0) + (parseValue(row.totalPrice) || 0);
             return acc;
         }, {} as { [key: string]: number });
-        return Object.entries(costByDeptMap).map(([name, value]) => ({ name, value }));
+        
+        return Object.entries(costByDeptMap)
+            .map(([name, value]) => ({ name, value: value as number }))
+            .filter(item => (item.value as number) > 0);
     }, [tableData, selectedYear]);
     
-    const COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#EF4444', '#3B82F6', '#8B5CF6'];
+    const COLORS = ['#6366F1', '#10B981', '#F59E0B', '#EC4899', '#EC4899', '#3B82F6', '#8B5CF6'];
     const tickColor = theme === 'dark' ? '#94A3B8' : '#64748B';
 
-    const RADIAN = Math.PI / 180;
     const renderCustomizedLabel = (props: any) => {
         const { cx, cy, midAngle, innerRadius, outerRadius, percent, value, name, fill } = props;
         
-        // FIX: Explicitly convert potential 'any' or 'unknown' prop values to number to prevent arithmetic operation errors.
-        const numCx = Number(cx) || 0;
-        const numCy = Number(cy) || 0;
-        const numMidAngle = Number(midAngle) || 0;
-        const numInnerRadius = Number(innerRadius) || 0;
-        const numOuterRadius = Number(outerRadius) || 0;
-        const numPercent = Number(percent) || 0;
+        const numCx: number = Number(cx) || 0;
+        const numCy: number = Number(cy) || 0;
+        const numMidAngle: number = Number(midAngle) || 0;
+        const numInnerRadius: number = Number(innerRadius) || 0;
+        const numOuterRadius: number = Number(outerRadius) || 0;
+        const numPercent: number = Number(percent) || 0;
+
+        if (isNaN(numPercent) || (numPercent as number) < 0.01) return null;
 
         const radiusInside = numInnerRadius + (numOuterRadius - numInnerRadius) * 0.5;
-        const xInside = numCx + radiusInside * Math.cos(-numMidAngle * RADIAN);
-        const yInside = numCy + radiusInside * Math.sin(-numMidAngle * RADIAN);
-        const sin = Math.sin(-numMidAngle * RADIAN);
-        const cos = Math.cos(-numMidAngle * RADIAN);
-        const sx = numCx + (numOuterRadius + 10) * cos;
-        const sy = numCy + (numOuterRadius + 10) * sin;
-        const mx = numCx + (numOuterRadius + 25) * cos;
-        const my = numCy + (numOuterRadius + 25) * sin;
-        const ex = mx + (cos >= 0 ? 1 : -1) * 12;
+        const angleInRad = (numMidAngle * RADIAN) * -1;
+        const currentSin = Math.sin(angleInRad);
+        const currentCos = Math.cos(angleInRad);
+        
+        const xInside = numCx + radiusInside * currentCos;
+        const yInside = numCy + radiusInside * currentSin;
+        
+        const sx = numCx + (numOuterRadius + 10) * currentCos;
+        const sy = numCy + (numOuterRadius + 10) * currentSin;
+        const mx = numCx + (numOuterRadius + 25) * currentCos;
+        const my = numCy + (numOuterRadius + 25) * currentSin;
+        const ex = mx + (currentCos >= 0 ? 1 : -1) * 12;
         const ey = my;
-        const textAnchor = cos >= 0 ? 'start' : 'end';
-        const formattedValue = `฿${Number(value).toLocaleString('th-TH')}`;
+        const textAnchor = currentCos >= 0 ? 'start' : 'end';
+        const formattedValue = `฿${Number(value).toLocaleString('th-TH', { maximumFractionDigits: 0 })}`;
         const percentageText = `${(numPercent * 100).toFixed(0)}%`;
+
         return (
             <g>
-                <text x={xInside} y={yInside} fill="#fff" textAnchor="middle" dominantBaseline="central" fontSize="14" fontWeight="bold">
+                <text x={xInside} y={yInside} fill="#fff" textAnchor="middle" dominantBaseline="central" fontSize="12" fontWeight="bold">
                     {percentageText}
                 </text>
                 <path d={`M${sx},${sy}L${mx},${my}L${ex},${ey}`} stroke={fill} fill="none" />
-                <text x={ex + (cos >= 0 ? 1 : -1) * 4} y={ey} textAnchor={textAnchor} fill={tickColor} fontSize="12">{name}</text>
-                <text x={ex + (cos >= 0 ? 1 : -1) * 4} y={ey} dy={14} textAnchor={textAnchor} fill={tickColor} fontSize="12" fontWeight="bold">
+                <text x={ex + (currentCos >= 0 ? 1 : -1) * 4} y={ey} textAnchor={textAnchor} fill={tickColor} fontSize="11">{name}</text>
+                <text x={ex + (currentCos >= 0 ? 1 : -1) * 4} y={ey} dy={14} textAnchor={textAnchor} fill={tickColor} fontSize="11" fontWeight="bold">
                     {formattedValue}
                 </text>
             </g>
@@ -255,7 +317,7 @@ const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, 
         });
         
         map['monthlyCost'] = {
-            component: <MainChart data={chartData} title={t('monthlyConsumablesCost')} theme={theme} valueFormatter={(val) => val.toLocaleString('en-US', { style: 'currency', currency: 'USD', notation: 'compact' })} />,
+            component: <MainChart data={formattedChartData} title={t('monthlyConsumablesCost')} theme={theme} valueFormatter={(val) => val.toLocaleString('th-TH', { style: 'currency', currency: 'THB', notation: 'compact' })} />,
             className: "col-span-1 sm:col-span-2 lg:col-span-2"
         };
         map['costByDept'] = {
@@ -271,19 +333,32 @@ const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, 
                                 aria-label="Select year for cost by department"
                             >
                                 {availableYears.map(year => (
-                                    <option key={year} value={year}>{year}</option>
+                                    <option key={year} value={year}>{year === 2026 ? '2569 (BE)' : year}</option>
                                 ))}
                             </select>
                         )}
                     </div>
-                    <ResponsiveContainer width="100%" height={300}>
-                        <PieChart margin={{ top: 20, right: 40, bottom: 20, left: 40 }}>
-                            <Pie data={costByDept} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={70} outerRadius={100} labelLine={false} label={renderCustomizedLabel} paddingAngle={2}>
-                                {costByDept.map((entry, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
-                            </Pie>
-                            <Tooltip formatter={(value: number) => value.toLocaleString(undefined, {minimumFractionDigits: 2})} />
-                        </PieChart>
-                    </ResponsiveContainer>
+                    <div className="h-[300px]">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <PieChart margin={{ top: 20, right: 40, bottom: 20, left: 40 }}>
+                                <Pie 
+                                    data={costByDept} 
+                                    dataKey="value" 
+                                    nameKey="name" 
+                                    cx="50%" 
+                                    cy="50%" 
+                                    innerRadius={60} 
+                                    outerRadius={90} 
+                                    labelLine={false} 
+                                    label={renderCustomizedLabel} 
+                                    paddingAngle={2}
+                                >
+                                    {costByDept.map((entry, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
+                                </Pie>
+                                <Tooltip formatter={(value: number) => value.toLocaleString(undefined, {minimumFractionDigits: 2})} />
+                            </PieChart>
+                        </ResponsiveContainer>
+                    </div>
                 </div>
             ),
             className: "col-span-1 sm:col-span-2 lg:col-span-2"
@@ -294,9 +369,9 @@ const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, 
                     <div className="p-6 border-b border-light-border dark:border-dark-border">
                         <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary">{t('top10FrequentItems')}</h3>
                     </div>
-                    <div className="overflow-auto">
+                    <div className="overflow-auto max-h-[300px]">
                         <table className="w-full text-left">
-                            <thead>
+                            <thead className="sticky top-0 bg-light-card dark:bg-dark-card">
                                 <tr className="border-b border-light-border dark:border-dark-border">
                                     <th className="p-4 text-sm font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">#</th>
                                     <th className="p-4 text-sm font-semibold text-light-text-secondary dark:text-dark-text-secondary uppercase">{t('headerDescription')}</th>
@@ -304,13 +379,15 @@ const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, 
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-light-border dark:divide-dark-border">
-                                {topItems.map((item, index) => (
-                                    <tr key={item.material} className="hover:bg-slate-50 dark:hover:bg-dark-bg/50 transition-colors cursor-pointer" onClick={() => handleTopItemClick(item)}>
+                                {topItems.length > 0 ? topItems.map((item, index) => (
+                                    <tr key={item.material + index} className="hover:bg-slate-50 dark:hover:bg-dark-bg/50 transition-colors cursor-pointer" onClick={() => handleTopItemClick(item)}>
                                         <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary font-medium">{index + 1}</td>
                                         <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary truncate" title={item.name}>{item.name}</td>
                                         <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary text-right font-semibold">{`฿${formatNumericCell(item.totalCost)}`}</td>
                                     </tr>
-                                ))}
+                                )) : (
+                                    <tr><td colSpan={3} className="p-4 text-center text-slate-400">No Items</td></tr>
+                                )}
                             </tbody>
                         </table>
                     </div>
@@ -319,7 +396,7 @@ const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, 
             className: "col-span-1 sm:col-span-2 lg:col-span-2"
         };
         return map;
-    }, [kpis, chartData, topItems, theme, t, availableYears, selectedYear, costByDept, componentOrder]);
+    }, [kpis, formattedChartData, topItems, theme, t, availableYears, selectedYear, costByDept, renderCustomizedLabel]);
 
     if (tableData.length === 0) {
         return (
@@ -344,7 +421,7 @@ const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, 
                     const item = componentMap[componentId];
                     if (!item) return null;
                     const isKpiCard = componentId.startsWith('kpi-');
-                    if (isKpiCard) return null; // KPIs are rendered above
+                    if (isKpiCard) return null; 
 
                     return (
                         <div
@@ -379,8 +456,11 @@ const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, 
                 </div>
                 <div className="overflow-auto max-h-[800px]">
                     {sortedMonthKeys.map(monthKey => {
-                        const { rows, totalCost } = groupedData[monthKey];
+                        const group = groupedData[monthKey];
+                        if (!group) return null;
+                        const { rows, totalCost } = group;
                         const isExpanded = expandedMonths.has(monthKey);
+                        const displayMonth = monthKey === 'Other' ? 'Other' : formatMonthForDisplay(monthKey);
                         return (
                             <React.Fragment key={monthKey}>
                                 <div
@@ -389,7 +469,7 @@ const ConsumablesReport: React.FC<ConsumablesReportProps> = ({ tableData, kpis, 
                                 >
                                     <div className="flex items-center gap-3">
                                         <ChevronDownIcon className={`h-5 w-5 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
-                                        <span className="font-bold text-lg text-light-text-primary dark:text-dark-text-primary">{formatMonthForDisplay(monthKey)}</span>
+                                        <span className="font-bold text-lg text-light-text-primary dark:text-dark-text-primary">{displayMonth}</span>
                                     </div>
                                     <div className="text-sm font-semibold text-light-text-secondary dark:text-dark-text-secondary">
                                         {`${t('subtotal')}: ฿${formatNumericCell(totalCost)}`}

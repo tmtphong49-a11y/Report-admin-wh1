@@ -1,5 +1,4 @@
 
-
 export interface Kpi {
   kpiNo?: string;
   title: string;
@@ -203,6 +202,8 @@ export interface TurnoverRow {
   terminationDate: string; // 'ทำงานวันสุดท้าย'
   effectiveDate: string; // 'วันที่มีผล'
   reasonForLeaving: string; // 'สาเหตุการลาออก'
+  resignationType: string; // คอลัมน์ AB (ลาออก-เลิกจ้าง)
+  resignationMonth: string; // คอลัมน์ AD (เดือนที่ลาออก)
 }
 
 export interface TrainingRow {

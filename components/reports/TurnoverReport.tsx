@@ -1,4 +1,3 @@
-
 import React, { useMemo, useState, useEffect } from 'react';
 import { useTranslation } from '../../context/LanguageProvider';
 import { TurnoverRow } from '../../types';
@@ -10,7 +9,7 @@ interface TurnoverReportProps {
     turnoverData: {
         tableData: TurnoverRow[];
     };
-    manpowerData: any; // Keep for prop signature consistency, but unused
+    manpowerData: any; 
     theme: 'light' | 'dark';
 }
 
@@ -21,6 +20,7 @@ interface TurnoverStats {
     topDept: string;
     donutChartData: { name: string; value: number }[];
     totalEmployees: number;
+    totalHires: number;
 }
 
 const DetailItem: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
@@ -32,25 +32,57 @@ const DetailItem: React.FC<{ label: string; value: React.ReactNode }> = ({ label
 
 const TurnoverReport: React.FC<TurnoverReportProps> = ({ turnoverData, theme }) => {
     const { tableData } = turnoverData || { tableData: [] };
-    const { t } = useTranslation();
+    const { t, language } = useTranslation();
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedRow, setSelectedRow] = useState<TurnoverRow | null>(null);
     const [expandedDepts, setExpandedDepts] = useState<Set<string>>(new Set());
+    const [selectedYear, setSelectedYear] = useState<number>(2026); // Default to BE 2569
+
+    const parseDate = (dateStr: string): Date | null => {
+        if (!dateStr || typeof dateStr !== 'string') return null;
+        const parts = dateStr.split(/[\/\-.]/);
+        if (parts.length !== 3) return null;
+        let day, month, year;
+        day = parseInt(parts[0], 10);
+        month = parseInt(parts[1], 10) - 1;
+        year = parseInt(parts[2], 10);
+        if (year > 2400) year -= 543;
+        if (year < 100) year += 2000;
+        if (isNaN(day) || isNaN(month) || isNaN(year)) return null;
+        return new Date(year, month, day);
+    };
+
+    const thaiMonthToIdx: { [key: string]: number } = {
+        'มกราคม': 0, 'ม.ค.': 0, 'กุมภาพันธ์': 1, 'ก.พ.': 1, 'มีนาคม': 2, 'มี.ค.': 2,
+        'เมษายน': 3, 'เม.ย.': 3, 'พฤษภาคม': 4, 'พ.ค.': 4, 'มิถุนายน': 5, 'มิ.ย.': 5,
+        'กรกฎาคม': 6, 'ก.ค.': 6, 'สิงหาคม': 7, 'ส.ค.': 7, 'กันยายน': 8, 'ก.ย.': 8,
+        'ตุลาคม': 9, 'ต.ค.': 9, 'พฤศจิกายน': 10, 'พ.ย.': 10, 'ธันวาคม': 11, 'ธ.ค.': 11
+    };
 
     const stats = useMemo((): TurnoverStats | null => {
         if (!tableData || tableData.length === 0) return null;
 
+        // ดึงพนักงานที่เริ่มงานในปีที่เลือก
         const hires = tableData.filter(r => {
-            if (r.status === 'ทำงาน' && r.hireDate) {
-                const dateParts = r.hireDate.split('/');
-                if (dateParts.length === 3) {
-                    const year = parseInt(dateParts[2], 10);
-                    return year === 2025;
-                }
+            if (r.hireDate) {
+                const date = parseDate(r.hireDate);
+                return date && date.getFullYear() === selectedYear;
             }
             return false;
         });
-        const resignations = tableData.filter(r => r.status === 'ลาออก');
+
+        // ดึงพนักงานลาออกโดยใช้คอลัมน์ AB (resignationType)
+        const resignations = tableData.filter(r => {
+            const type = (r.resignationType || '').trim();
+            // Accept '1' as a valid resignation indicator as per user feedback
+            const isResigned = type === '1' || type.includes('ลาออก') || type.includes('เลิกจ้าง');
+            
+            if (isResigned && r.terminationDate) {
+                const date = parseDate(r.terminationDate);
+                return date && date.getFullYear() === selectedYear;
+            }
+            return false;
+        });
 
         const totalHires = hires.length;
         const totalResignations = resignations.length;
@@ -60,9 +92,7 @@ const TurnoverReport: React.FC<TurnoverReportProps> = ({ turnoverData, theme }) 
 
         const reasonCounts = resignations.reduce((acc, r) => {
             const reason = (r.reasonForLeaving || 'Unknown').trim();
-            if (reason !== '') {
-                acc[reason] = (acc[reason] || 0) + 1;
-            }
+            if (reason !== '') acc[reason] = (acc[reason] || 0) + 1;
             return acc;
         }, {} as Record<string, number>);
         const topReason = Object.entries(reasonCounts).sort((a: [string, number], b: [string, number]) => b[1] - a[1])[0] || ['N/A', 0];
@@ -75,91 +105,78 @@ const TurnoverReport: React.FC<TurnoverReportProps> = ({ turnoverData, theme }) 
         const topDept = Object.entries(deptCounts).sort((a: [string, number], b: [string, number]) => b[1] - a[1])[0] || ['N/A', 0];
 
         const donutChartData = [
-            { name: t('legendNewHires2025' as any), value: totalHires },
-            { name: t('legendResignations' as any), value: totalResignations },
+            { name: language === 'th' ? 'พนักงานเข้าใหม่' : t('legendNewHires' as any), value: totalHires },
+            { name: language === 'th' ? 'จำนวนพนักงานลาออก' : t('legendResignations' as any), value: totalResignations },
         ];
         
-        const totalEmployees = tableData.filter(r => r.status === 'ทำงาน').length;
+        // จำนวนพนักงานทั้งหมด (Headcount)
+        const totalEmployeesAtTargetYear = tableData.filter(r => {
+            const hireD = parseDate(r.hireDate);
+            if (!hireD || hireD.getFullYear() > selectedYear) return false;
+            
+            const type = (r.resignationType || '').trim();
+            const isResigned = type === '1' || type.includes('ลาออก') || type.includes('เลิกจ้าง');
+            if (isResigned && r.terminationDate) {
+                const termD = parseDate(r.terminationDate);
+                if (termD && termD.getFullYear() < selectedYear) return false;
+            }
+            return true;
+        }).length;
 
         return {
             totalResignations,
+            totalHires,
             avgTenure,
             topReason: topReason[0],
             topDept: topDept[0],
             donutChartData,
-            totalEmployees: totalEmployees,
+            totalEmployees: totalEmployeesAtTargetYear,
         };
-    }, [tableData, t]);
+    }, [tableData, t, selectedYear, language]);
 
-    const kpiCardsData = useMemo(() => {
-        if (!stats) return [];
-
-        const previousYear = {
-            totalTurnover: 32,
-            avgTenure: 3.12,
-        };
-
-        const turnoverDiff = stats.totalResignations - previousYear.totalTurnover;
-        const turnoverPct = previousYear.totalTurnover > 0 ? (turnoverDiff / previousYear.totalTurnover) * 100 : (stats.totalResignations > 0 ? 100 : 0);
-        const turnoverComparison = {
-            value: turnoverDiff.toLocaleString('en-US', { signDisplay: 'always' }),
-            percentage: `${turnoverPct.toFixed(1)}%`,
-            period: 'year' as const,
-            previousValue: previousYear.totalTurnover.toString(),
-        };
-        // Higher turnover is bad, so an increase is a 'down' trend
-        const turnoverTrendDirection = turnoverDiff > 0 ? 'down' : 'up';
-
-        const tenureDiff = stats.avgTenure - previousYear.avgTenure;
-        const tenurePct = previousYear.avgTenure > 0 ? (tenureDiff / previousYear.avgTenure) * 100 : (stats.avgTenure > 0 ? 100 : 0);
-        const tenureComparison = {
-            value: tenureDiff.toLocaleString('en-US', { signDisplay: 'always', minimumFractionDigits: 2 }),
-            percentage: `${tenurePct.toFixed(1)}%`,
-            period: 'year' as const,
-            previousValue: previousYear.avgTenure.toFixed(2),
-        };
-        // Higher tenure is good, so an increase is an 'up' trend
-        const tenureTrendDirection = tenureDiff > 0 ? 'up' : 'down';
-
-        return [
-            { title: 'totalTurnover', value: stats.totalResignations.toString(), icon: "UsersIcon", color: "text-brand-danger", comparison: turnoverComparison, trendDirection: turnoverTrendDirection },
-            { title: 'avgTenure', value: stats.avgTenure.toFixed(2), subValue: t('year'), icon: "ClockIcon", color: "text-brand-primary", comparison: tenureComparison, trendDirection: tenureTrendDirection },
-            { title: 'topReasonForLeaving', value: stats.topReason, icon: "QuestionMarkCircleIcon", color: "text-brand-warning" },
-            { title: 'topDeptByTurnover', value: stats.topDept, icon: "BuildingOfficeIcon", color: "text-brand-secondary" },
-        ];
-    }, [stats, t]);
-
+    const availableYears = useMemo(() => {
+        if (!tableData) return [2025, 2026];
+        const years = new Set<number>();
+        tableData.forEach(r => {
+            const h = parseDate(r.hireDate);
+            const tDate = parseDate(r.terminationDate);
+            if (h) years.add(h.getFullYear());
+            if (tDate) years.add(tDate.getFullYear());
+        });
+        const result = Array.from(years).sort((a, b) => b - a);
+        return result.length > 0 ? result : [2025, 2026];
+    }, [tableData]);
 
     const monthlyStats = useMemo(() => {
         const hiresByMonth = Array(12).fill(0);
         const resignationsByMonth = Array(12).fill(0);
 
-        const parseDate = (dateStr: string): Date | null => {
-            if (!dateStr || typeof dateStr !== 'string') return null;
-            const parts = dateStr.split('/');
-            if (parts.length !== 3) return null;
-            const day = parseInt(parts[0], 10);
-            const month = parseInt(parts[1], 10) - 1; // JS months are 0-indexed
-            const year = parseInt(parts[2], 10);
-            if (isNaN(day) || isNaN(month) || isNaN(year) || year < 1900 || month < 0 || month > 11 || day < 1 || day > 31) {
-                return null;
-            }
-            return new Date(year, month, day);
-        };
-
         (tableData || []).forEach(row => {
-            if (row.status === 'ทำงาน' && row.hireDate) {
+            if (row.hireDate) {
                 const date = parseDate(row.hireDate);
-                if (date && date.getFullYear() === 2025) {
-                    const month = date.getMonth();
-                    hiresByMonth[month]++;
+                if (date && date.getFullYear() === selectedYear) {
+                    hiresByMonth[date.getMonth()]++;
                 }
             }
-            if (row.status === 'ลาออก' && row.terminationDate) {
-                const date = parseDate(row.terminationDate);
-                if (date) {
-                    const month = date.getMonth();
-                    resignationsByMonth[month]++;
+
+            const type = (row.resignationType || '').trim();
+            const isResigned = type === '1' || type.includes('ลาออก') || type.includes('เลิกจ้าง');
+            
+            if (isResigned) {
+                const termDate = parseDate(row.terminationDate);
+                if (termDate && termDate.getFullYear() === selectedYear) {
+                    const monthText = (row.resignationMonth || '').trim();
+                    let monthIdx = -1;
+                    if (monthText) {
+                        for (const [thaiMonth, idx] of Object.entries(thaiMonthToIdx)) {
+                            if (monthText.includes(thaiMonth)) {
+                                monthIdx = idx;
+                                break;
+                            }
+                        }
+                    }
+                    if (monthIdx === -1) monthIdx = termDate.getMonth();
+                    if (monthIdx >= 0 && monthIdx < 12) resignationsByMonth[monthIdx]++;
                 }
             }
         });
@@ -171,39 +188,42 @@ const TurnoverReport: React.FC<TurnoverReportProps> = ({ turnoverData, theme }) 
             newHires: hiresByMonth[index],
             resignations: resignationsByMonth[index],
         }));
-    }, [tableData, t]);
+    }, [tableData, t, selectedYear]);
 
     const departmentStats = useMemo(() => {
         if (!tableData) return [];
-        const stats: { [key: string]: { name: string; newHires: number; resignations: number } } = {};
+        const statsMap: { [key: string]: { name: string; newHires: number; resignations: number } } = {};
         
-        const parseDate = (dateStr: string): Date | null => {
-            if (!dateStr || typeof dateStr !== 'string') return null;
-            const parts = dateStr.split('/');
-            if (parts.length !== 3) return null;
-            const day = parseInt(parts[0], 10);
-            const month = parseInt(parts[1], 10) - 1; 
-            const year = parseInt(parts[2], 10);
-            if (isNaN(year)) return null;
-            return new Date(year, month, day);
-        };
-
         tableData.forEach(row => {
             const dept = row.department || 'Unknown';
-            if (!stats[dept]) {
-                stats[dept] = { name: dept, newHires: 0, resignations: 0 };
+            if (!statsMap[dept]) {
+                statsMap[dept] = { name: dept, newHires: 0, resignations: 0 };
             }
-            if (row.status === 'ทำงาน' && row.hireDate) {
-                const date = parseDate(row.hireDate);
-                if (date && date.getFullYear() === 2025) {
-                    stats[dept].newHires++;
-                }
-            } else if (row.status === 'ลาออก') {
-                stats[dept].resignations++;
+            
+            const hDate = parseDate(row.hireDate);
+            if (hDate && hDate.getFullYear() === selectedYear) {
+                statsMap[dept].newHires++;
+            }
+            
+            const type = (row.resignationType || '').trim();
+            const isResigned = type === '1' || type.includes('ลาออก') || type.includes('เลิกจ้าง');
+            const tDate = parseDate(row.terminationDate);
+            if (isResigned && tDate && tDate.getFullYear() === selectedYear) {
+                statsMap[dept].resignations++;
             }
         });
-        return Object.values(stats).sort((a, b) => (b.newHires + b.resignations) - (a.newHires + a.resignations));
-    }, [tableData]);
+        return Object.values(statsMap).sort((a, b) => (b.newHires + b.resignations) - (a.newHires + a.resignations));
+    }, [tableData, selectedYear]);
+
+    const kpiCardsData = useMemo(() => {
+        if (!stats) return [];
+        return [
+            { title: 'totalTurnover', value: stats.totalResignations.toString(), icon: "UsersIcon", color: "text-brand-danger", trendDirection: stats.totalResignations > 0 ? 'down' : 'neutral' },
+            { title: 'avgTenure', value: stats.avgTenure.toFixed(2), subValue: t('year'), icon: "ClockIcon", color: "text-brand-primary" },
+            { title: 'topReasonForLeaving', value: stats.topReason, icon: "QuestionMarkCircleIcon", color: "text-brand-warning" },
+            { title: 'topDeptByTurnover', value: stats.topDept, icon: "BuildingOfficeIcon", color: "text-brand-secondary" },
+        ];
+    }, [stats, t]);
 
     const filteredData = useMemo(() => {
         if (!tableData) return [];
@@ -252,7 +272,7 @@ const TurnoverReport: React.FC<TurnoverReportProps> = ({ turnoverData, theme }) 
     
     const visibleHeaders = [
         t('headerNo' as any), t('headerEmp' as any), t('headerNameSurname' as any), t('headerPosition' as any),
-        'Grade', 'วันเริ่มงาน (พ.ศ.)', t('tenure'), 'ทำงานวันสุดท้าย', 'สาเหตุการลาออก', t('headerStatus')
+        'Grade', 'วันเริ่มงาน (พ.ศ.)', t('tenure'), 'ทำงานวันสุดท้าย', 'สถานะ (AB)', t('headerStatus')
     ];
 
     const tickColor = theme === 'dark' ? '#94A3B8' : '#64748B';
@@ -273,6 +293,21 @@ const TurnoverReport: React.FC<TurnoverReportProps> = ({ turnoverData, theme }) 
     
     return (
         <div className="flex flex-col gap-8">
+            <div className="flex items-center justify-end">
+                <div className="flex items-center gap-2 bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border px-4 py-2 rounded-xl shadow-sm">
+                    <span className="text-sm font-bold text-light-text-secondary dark:text-dark-text-secondary">{t('year')}:</span>
+                    <select 
+                        value={selectedYear}
+                        onChange={(e) => setSelectedYear(Number(e.target.value))}
+                        className="bg-transparent border-none text-sm font-black text-brand-primary focus:ring-0 cursor-pointer"
+                    >
+                        {availableYears.map(y => (
+                            <option key={y} value={y}>{y + 543} ({y})</option>
+                        ))}
+                    </select>
+                </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                  {kpiCardsData.map(kpiProps => (
                     <KPICard
@@ -282,36 +317,74 @@ const TurnoverReport: React.FC<TurnoverReportProps> = ({ turnoverData, theme }) 
                         subValue={kpiProps.subValue}
                         icon={kpiProps.icon as string}
                         color={kpiProps.color as string}
-                        comparison={kpiProps.comparison}
                         trendDirection={kpiProps.trendDirection as 'up' | 'down' | 'neutral'}
                     />
                 ))}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <div className="lg:col-span-1 bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl p-6 h-[400px] shadow-lg flex flex-col">
-                    <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6">{t('turnoverStatusBreakdown' as any)}</h3>
-                     <div className="relative flex-1">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                                <Pie data={stats.donutChartData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius="60%" outerRadius="80%" paddingAngle={5}>
-                                    {stats.donutChartData.map((entry, index) => (
-                                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                                    ))}
-                                </Pie>
-                                <Tooltip />
-                                <Legend iconSize={10} wrapperStyle={{ bottom: 0 }} />
-                            </PieChart>
-                        </ResponsiveContainer>
-                        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                            <span className="text-4xl font-bold text-light-text-primary dark:text-dark-text-primary">{stats.totalEmployees}</span>
-                            <span className="text-light-text-secondary dark:text-dark-text-secondary">{t('employees')}</span>
+                {/* Donut Chart Card */}
+                <div className="lg:col-span-1 bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl p-6 h-[440px] shadow-lg flex flex-col">
+                    <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-2">
+                        {language === 'th' ? 'สัดส่วนพนักงานเข้า-ออก' : t('turnoverStatusBreakdown' as any)}
+                    </h3>
+                     <div className="relative flex-1 flex flex-col">
+                        <div className="flex-1 relative">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <PieChart>
+                                    <Pie 
+                                        data={stats.donutChartData} 
+                                        dataKey="value" 
+                                        nameKey="name" 
+                                        cx="50%" 
+                                        cy="50%" 
+                                        innerRadius="72%" 
+                                        outerRadius="88%" 
+                                        paddingAngle={2}
+                                        stroke="none"
+                                        startAngle={90}
+                                        endAngle={-270}
+                                    >
+                                        {stats.donutChartData.map((entry, index) => (
+                                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                                        ))}
+                                    </Pie>
+                                </PieChart>
+                            </ResponsiveContainer>
+                            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none pb-4">
+                                <span className="text-[56px] font-black text-light-text-primary dark:text-dark-text-primary tracking-tighter leading-none">
+                                    {stats.totalEmployees}
+                                </span>
+                                <span className="text-sm font-bold text-light-text-secondary dark:text-dark-text-secondary mt-1">
+                                    {language === 'th' ? 'พนักงาน' : t('employees')}
+                                </span>
+                            </div>
+                        </div>
+                        
+                        {/* Legend Section strictly matching requested UI */}
+                        <div className="mt-4 flex flex-col items-center justify-center gap-2 pb-2">
+                            <div className="flex items-center gap-6">
+                                <div className="flex items-center gap-2">
+                                    <div className="w-3.5 h-3.5 rounded-sm bg-[#10B981]"></div>
+                                    <span className="text-[12px] font-bold text-brand-success">
+                                        {language === 'th' ? 'พนักงานเข้าใหม่' : t('legendNewHires' as any)}
+                                    </span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <div className="w-3.5 h-3.5 rounded-sm bg-[#EF4444]"></div>
+                                    <span className="text-[12px] font-bold text-brand-danger">
+                                        {language === 'th' ? 'จำนวนพนักงานลาออก' : t('legendResignations' as any)}
+                                    </span>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <div className="lg:col-span-2 bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl p-6 h-[400px] shadow-lg">
-                    <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6">{t('monthlyTurnover' as any)}</h3>
+                {/* Monthly Chart Card */}
+                <div className="lg:col-span-2 bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl p-6 h-[440px] shadow-lg">
+                    <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6">{`${t('monthlyTurnover' as any)} (${selectedYear + 543})`}</h3>
+                    <p className="text-xs text-light-text-secondary dark:text-dark-text-secondary -mt-5 mb-4 italic">* Resignations grouped by column AD</p>
                     <ResponsiveContainer width="100%" height="90%">
                         <BarChart data={monthlyStats} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
                             <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? '#334155' : '#E2E8F0'} />
@@ -333,7 +406,7 @@ const TurnoverReport: React.FC<TurnoverReportProps> = ({ turnoverData, theme }) 
             </div>
             
             <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl p-6 shadow-lg">
-                <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6">{t('turnoverByDepartmentChart' as any)}</h3>
+                <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6">{`${t('turnoverByDepartmentChart' as any)} (${selectedYear + 543})`}</h3>
                 <ResponsiveContainer width="100%" height={400}>
                     <BarChart data={departmentStats} margin={{ top: 5, right: 20, left: -10, bottom: 90 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? '#334155' : '#E2E8F0'} />
@@ -408,7 +481,7 @@ const TurnoverReport: React.FC<TurnoverReportProps> = ({ turnoverData, theme }) 
                                                     <td className="p-4 text-sm whitespace-nowrap">{row.hireDateBuddhist}</td>
                                                     <td className="p-4 text-sm whitespace-nowrap">{`${row.tenureYears} Y, ${row.tenureMonths} M, ${row.tenureDays} D`}</td>
                                                     <td className="p-4 text-sm whitespace-nowrap">{row.terminationDate}</td>
-                                                    <td className="p-4 text-sm whitespace-nowrap">{row.reasonForLeaving}</td>
+                                                    <td className="p-4 text-sm whitespace-nowrap font-medium text-brand-danger">{row.resignationType}</td>
                                                     <td className="p-4 text-sm whitespace-nowrap">
                                                         <span className={`px-2 py-1 text-xs font-semibold rounded-full ${
                                                             row.status === 'ทำงาน' 
@@ -478,11 +551,13 @@ const TurnoverReport: React.FC<TurnoverReportProps> = ({ turnoverData, theme }) 
                                     <DetailItem label={t('tenureDays' as any)} value={selectedRow.tenureDays} />
                                 </div>
                             </div>
-                             {selectedRow.status === 'ลาออก' && (
+                             {(selectedRow.status === 'ลาออก' || selectedRow.resignationType !== '') && (
                                 <div>
                                     <h3 className="text-lg font-semibold text-red-500 dark:text-red-400 mb-3">{t('terminationInfo' as any)}</h3>
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                         <DetailItem label={t('headerTerminationDate')} value={selectedRow.terminationDate} />
+                                        <DetailItem label="สถานะ (Col AB)" value={selectedRow.resignationType} />
+                                        <DetailItem label="เดือนที่ลาออก (Col AD)" value={selectedRow.resignationMonth} />
                                         <DetailItem label={t('effectiveDate' as any)} value={selectedRow.effectiveDate} />
                                         <div className="md:col-span-3">
                                             <DetailItem label={t('reasonForLeaving' as any)} value={selectedRow.reasonForLeaving} />

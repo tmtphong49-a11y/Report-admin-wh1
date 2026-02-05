@@ -1,4 +1,3 @@
-
 import React, { createContext, useState, useEffect, useContext, ReactNode, FC } from 'react';
 
 const translations = {
@@ -9,6 +8,7 @@ const translations = {
         'headerDate': 'Date', 'headerMaterial': 'Material', 'headerDescription': 'Description', 'headerQuantity': 'Quantity', 'headerUnit': 'Unit', 'headerPrice': 'Price', 'headerTotalPrice': 'Total Price', 'headerCostCenter': 'Cost Center', 'headerDepartment': 'Department', 'subtotal': 'Subtotal',
         'headerId': 'ID', 'headerEmployeeId': 'Employee ID', 'headerName': 'Name', 'headerPosition': 'Position', 'headerGrade': 'Grade', 'headerStatus': 'Status', 'headerTotal': 'Total', 'departmentLabel': 'Department',
         'monthJan': 'Jan', 'monthFeb': 'Feb', 'monthMar': 'Mar', 'monthApr': 'Apr', 'monthMay': 'May', 'monthJun': 'Jun', 'monthJul': 'Jul', 'monthAug': 'Aug', 'monthSep': 'Sep', 'monthOct': 'Oct', 'monthNov': 'Nov', 'monthDec': 'Dec',
+        'monthJanLong': 'January', 'monthFebLong': 'February', 'monthMarLong': 'March', 'monthAprLong': 'April', 'monthMayLong': 'May', 'monthJunLong': 'June', 'monthJulLong': 'July', 'monthAugLong': 'August', 'monthSepLong': 'September', 'monthOctLong': 'October', 'monthNovLong': 'November', 'monthDecLong': 'December',
         'headerNo': 'NO.', 'headerEmp': 'EMP.', 'headerNameSurname': 'NAME-SURNAME', 'headerDept': 'DEPT.', 'headerLeaveNoVac': 'Leave (No Vac)', 'headerLeaveWithVac': 'Leave (w/ Vac)', 'headerVacCarried': 'Vac Carried', 'headerVacEntitled': 'Vac Entitled', 'headerTotalVac': 'Total Vac', 'headerVacUsed': 'Vac Used', 'headerVacAccrued': 'Vac Accrued', 'headerSick': 'Sick', 'headerPersonal': 'Personal', 'headerBirthday': 'Birthday', 'headerOther': 'Other', 'leaveTypeVacation': 'Vacation', 'leaveTypeSick': 'Sick Leave', 'leaveTypePersonal': 'Personal Leave', 'leaveTypeBirthday': 'Birthday Leave', 'leaveTypeOther': 'Other Leave',
         'severityBreakdown': 'Severity Breakdown', 'noSeverityData': 'No severity data', 'headerSeq': 'No.', 'headerIncidentDate': 'Incident Date', 'headerIncidentTime': 'Time', 'headerSeverity': 'Severity', 'headerOccurrence': 'Occurrence', 'headerWorkSection': 'Section', 'headerDetails': 'Details', 'headerCause': 'Cause', 'headerPrevention': 'Prevention', 'headerDamageValue': 'Damage Value', 'headerInsuranceClaim': 'Claim', 'headerActionTaken': 'Action Taken', 'headerPenalty': 'Penalty', 'headerRemarks': 'Remarks', 'headerLocation': 'Location',
         'chartRawMaterial': 'SSRM', 'chartCoil': 'COIL', 'chartFilmScrap': 'FILM', 'headerAverage': 'AVERAGE', 'headerMin': 'MIN', 'headerMax': 'MAX',
@@ -99,12 +99,13 @@ const translations = {
         'purchaseStatusBreakdown': 'Purchase Status Breakdown',
     },
     th: {
-        'kpiReport': 'รายงาน KPI', 'consumablesReport': 'วัสดุสิ้นเปลือง', 'otReport': 'รายงาน OT', 'leaveReport': 'รายงานการลา', 'accidentReport': 'รายงานอุบัติเหตุ', 'workloadReport': 'ปริมาณการทำงานต่อคน', 'manpowerReport': 'รายงานกำลังคน', 'warningLetterReport': 'ใบเตือน', 'purchaseRequestReport': 'รายงานการขอซื้อ', 'reports': 'รายงานอื่นๆ', 'documents': 'เอกสาร', 'settings': 'ตั้งค่า', 'helpCenter': 'ศูนย์ช่วยเหลือ', 'analytics': 'รายงานAdmin-WH1', 'search': 'ค้นหา...', 'uploadKpiData': 'อัปโหลดข้อมูล KPI', 'shareReport': 'แชร์รายงาน', 'loadReport': 'โหลดรายงาน', 'userName': 'เจน โด', 'userRole': 'ผู้ดูแลระบบ', 'vsLastMonth': 'เทียบกับเดือนที่แล้ว', 'kpiProgressOverview': 'ภาพรวมความคืบหน้า KPI', 'kpiDetails': 'รายละเอียด KPI', 'searchDetails': 'ค้นหารายละเอียด...', 'kpi': 'KPI', 'target': 'เป้าหมาย', 'score': 'คะแนน', 'result': 'ผลลัพธ์', 'noResultsFound': 'ไม่พบผลลัพธ์', 'uploadExcel': 'อัปโหลด Excel', 'noDataLoaded': 'ไม่มีข้อมูล', 'noDataLoadedMessageConsumables': 'กรุณาอัปโหลดไฟล์ Excel เพื่อดูรายงาน', 'monthlyConsumablesCost': 'ค่าใช้จ่ายวัสดุสิ้นเปลืองรายเดือน', 'top10FrequentItems': '10 อันดับรายการที่มูลค่าที่เบิกสูงที่สุด', 'frequency': 'ความถี่', 'totalCost': 'ต้นทุนรวม', 'costByDepartment': 'ค่าใช้จ่ายตามส่วนงาน', 'department': 'แผนก', 'recentTransactions': 'ธุรกรรมล่าสุด', 'searchTransactions': 'ค้นหาธุรกรรม...', 'noDataLoadedMessageOT': 'กรุณาอัปโหลดไฟล์ Excel เพื่อดูรายงาน OT', 'monthlyOvertimeHours': 'ชั่วโมงล่วงเวลาแต่ละเดือน', 'top10EmployeesByOT': '10 อันดับพนักงานที่ทำ OT สูงสุด', 'name': 'ชื่อ', 'totalHours': 'ชั่วโมงรวม', 'top10DepartmentsByOT': 'อันดับส่วนงานที่ทำ OT สูงสุด', 'employeeOTDetails': 'รายละเอียด OT ของพนักงาน', 'searchEmployees': 'ค้นหาพนักงาน...', 'noDataLoadedMessageLeave': 'กรุณาอัปโหลดไฟล์ Excel เพื่อดูรายงานการลา', 'monthlyLeaveDays': 'จำนวนวันลาแต่ละเดือน', 'top10LeaveEmployees': '10 อันดับพนักงานที่ลามากที่สุด', 'days': 'วัน', 'top5LeaveTypes': '5 อันดับประเภทการลา', 'leaveType': 'ประเภทการลา', 'top5LeaveDepartments': '5 อันดับส่วนงานที่ลามากที่สุด', 'employeeLeaveDetails': 'รายละเอียดการลาของพนักงาน', 'noDataLoadedMessageAccident': 'กรุณาอัปโหลดไฟล์ Excel เพื่อดูรายงานอุบัติเหตุ', 'noDataLoadedMessageKpi': 'กรุณาอัปโหลดไฟล์ Excel เพื่อดูรายงาน KPI', 'noDataLoadedMessageWorkload': 'กรุณาอัปโหลดไฟล์ Excel เพื่อดูรายงานปริมาณงาน', 'accidentsByDepartment': 'อุบัติเหตุตามส่วนงาน', 'accidentDetails': 'รายละเอียดอุบัติเหตุ', 'searchAccidents': 'ค้นหาอุบัติเหตุ...', 'workloadByProduct': 'ปริมาณงานตามผลิตภัณฑ์ (ตัน/คน/ชม.)', 'avgWorkloadRaw': 'เฉลี่ย Ton/Hr (SSRM)', 'avgWorkloadCoil': 'เฉลี่ย Ton/Hr (COIL)', 'avgWorkloadFilm': 'เฉลี่ย Ton/Hr (FILM)', 'workloadDetails': 'รายละเอียดปริมาณงาน', 'product': 'ผลิตภัณฑ์', 'description': 'คำอธิบาย', 'unit': 'หน่วย', 'underConstruction': 'หน้านี้กำลังอยู่ระหว่างการพัฒนา', 'pass': 'ผ่าน', 'inProgress': 'ดำเนินการอยู่',
+        'kpiReport': 'รายงาน KPI', 'consumablesReport': 'วัสดุสิ้นเปลือง', 'otReport': 'รายงาน OT', 'leaveReport': 'รายงานการลา', 'accidentReport': 'รายงานอุบัติเหตุ', 'workloadReport': 'ปริมาณการทำงานต่อคน', 'manpowerReport': 'รายงานกำลังคน', 'warningLetterReport': 'ใบเตือน', 'purchaseRequestReport': 'รายงานการขอซื้อ', 'reports': 'รายงานอื่นๆ', 'documents': 'เอกสาร', 'settings': 'ตั้งค่า', 'helpCenter': 'ศูนย์ช่วยเหลือ', 'analytics': 'รายงานAdmin-WH1', 'search': 'ค้นหา...', 'uploadKpiData': 'อัปโหลดข้อมูล KPI', 'shareReport': 'แแชร์รายงาน', 'loadReport': 'โหลดรายงาน', 'userName': 'เจน โด', 'userRole': 'ผู้ดูแลระบบ', 'vsLastMonth': 'เทียบกับเดือนที่แล้ว', 'kpiProgressOverview': 'ภาพรวมความคืบหน้า KPI', 'kpiDetails': 'รายละเอียด KPI', 'searchDetails': 'ค้นหารายละเอียด...', 'kpi': 'KPI', 'target': 'เป้าหมาย', 'score': 'คะแนน', 'result': 'ผลลัพธ์', 'noResultsFound': 'ไม่พบผลลัพธ์', 'uploadExcel': 'อัปโหลด Excel', 'noDataLoaded': 'ไม่มีข้อมูล', 'noDataLoadedMessageConsumables': 'กรุณาอัปโหลดไฟล์ Excel เพื่อดูรายงาน', 'monthlyConsumablesCost': 'ค่าใช้จ่ายวัสดุสิ้นเปลืองรายเดือน', 'top10FrequentItems': '10 อันดับรายการที่มูลค่าที่เบิกสูงที่สุด', 'frequency': 'ความถี่', 'totalCost': 'ต้นทุนรวม', 'costByDepartment': 'ค่าใช้จ่ายตามส่วนงาน', 'department': 'แผนก', 'recentTransactions': 'ธุรกรรมล่าสุด', 'searchTransactions': 'ค้นหาธุรกรรม...', 'noDataLoadedMessageOT': 'กรุณาอัปโหลดไฟล์ Excel เพื่อดูรายงาน OT', 'monthlyOvertimeHours': 'ชั่วโมงล่วงเวลาแต่ละเดือน', 'top10EmployeesByOT': '10 อันดับพนักงานที่ทำ OT สูงสุด', 'name': 'ชื่อ', 'totalHours': 'ชั่วโมงรวม', 'top10DepartmentsByOT': 'อันดับส่วนงานที่ทำ OT สูงสุด', 'employeeOTDetails': 'รายละเอียด OT ของพนักงาน', 'searchEmployees': 'ค้นหาพนักงาน...', 'noDataLoadedMessageLeave': 'กรุณาอัปโหลดไฟล์ Excel เพื่อดูรายงานการลา', 'monthlyLeaveDays': 'จำนวนวันลาแต่ละเดือน', 'top10LeaveEmployees': '10 อันดับพนักงานที่ลามากที่สุด', 'days': 'วัน', 'top5LeaveTypes': '5 อันดับประเภทการลา', 'leaveType': 'ประเภทการลา', 'top5LeaveDepartments': '5 อันดับส่วนงานที่ลามากที่สุด', 'employeeLeaveDetails': 'รายละเอียดการลาของพนักงาน', 'noDataLoadedMessageAccident': 'กรุณาอัปโหลดไฟล์ Excel เพื่อดูรายงานอุบัติเหตุ', 'noDataLoadedMessageKpi': 'กรุณาอัปโหลดไฟล์ Excel เพื่อดูรายงาน KPI', 'noDataLoadedMessageWorkload': 'กรุณาอัปโหลดไฟล์ Excel เพื่อดูรายงานปริมาณงาน', 'accidentsByDepartment': 'อุบัติเหตุตามส่วนงาน', 'accidentDetails': 'รายละเอียดอุบัติเหตุ', 'searchAccidents': 'ค้นหาอุบัติเหตุ...', 'workloadByProduct': 'ปริมาณงานตามผลิตภัณฑ์ (ตัน/คน/ชม.)', 'avgWorkloadRaw': 'เฉลี่ย Ton/Hr (SSRM)', 'avgWorkloadCoil': 'เฉลี่ย Ton/Hr (COIL)', 'avgWorkloadFilm': 'เฉลี่ย Ton/Hr (FILM)', 'workloadDetails': 'รายละเอียดปริมาณงาน', 'product': 'ผลิตภัณฑ์', 'description': 'คำอธิบาย', 'unit': 'หน่วย', 'underConstruction': 'หน้านี้กำลังอยู่ระหว่างการพัฒนา', 'pass': 'ผ่าน', 'inProgress': 'ดำเนินการอยู่',
         'vsLastYear': 'เทียบกับปีที่แล้ว', 'comparisonReport': 'เปรียบเทียบ',
         'targetModal': 'เป้าหมาย', 'scoreModal': 'คะแนน', 'resultModal': 'ผลลัพธ์', 'monthlyData': 'ข้อมูลรายเดือน', 'descriptionModal': 'คำอธิบาย', 'objective': 'วัตถุประสงค์', 'measurementMethod': 'วิธีการวัด', 'responsible': 'ผู้รับผิดชอบ', 'improvementPlan': 'แผนการปรับปรุง', 'close': 'ปิด',
         'headerDate': 'วันที่', 'headerMaterial': 'วัสดุ', 'headerDescription': 'คำอธิบาย', 'headerQuantity': 'จำนวน', 'headerUnit': 'หน่วย', 'headerPrice': 'ราคา', 'headerTotalPrice': 'ราคารวม', 'headerCostCenter': 'Cost Center', 'headerDepartment': 'แผนก', 'subtotal': 'ยอดรวมย่อย',
         'headerId': 'ID', 'headerEmployeeId': 'รหัสพนักงาน', 'headerName': 'ชื่อ', 'headerPosition': 'ตำแหน่ง', 'headerGrade': 'ระดับ', 'headerStatus': 'สถานะ', 'headerTotal': 'รวม', 'departmentLabel': 'แผนก',
         'monthJan': 'ม.ค.', 'monthFeb': 'ก.พ.', 'monthMar': 'มี.ค.', 'monthApr': 'เม.ย.', 'monthMay': 'พ.ค.', 'monthJun': 'มิ.ย.', 'monthJul': 'ก.ค.', 'monthAug': 'ส.ค.', 'monthSep': 'ก.ย.', 'monthOct': 'ต.ค.', 'monthNov': 'พ.ย.', 'monthDec': 'ธ.ค.',
+        'monthJanLong': 'มกราคม', 'monthFebLong': 'กุมภาพันธ์', 'monthMarLong': 'มีนาคม', 'monthAprLong': 'เมษายน', 'monthMayLong': 'พฤษภาคม', 'monthJunLong': 'มิถุนายน', 'monthJulLong': 'กรกฎาคม', 'monthAugLong': 'สิงหาคม', 'monthSepLong': 'กันยายน', 'monthOctLong': 'ตุลาคม', 'monthNovLong': 'พฤศจิกายน', 'monthDecLong': 'ธันวาคม',
         'headerNo': 'ลำดับ', 'headerEmp': 'รหัส', 'headerNameSurname': 'ชื่อ-สกุล', 'headerDept': 'แผนก', 'headerLeaveNoVac': 'ลา (ไม่รวมพักร้อน)', 'headerLeaveWithVac': 'ลา (รวมพักร้อน)', 'headerVacCarried': 'พักร้อนยกมา', 'headerVacEntitled': 'สิทธิพักร้อน', 'headerTotalVac': 'รวมพักร้อน', 'headerVacUsed': 'ใช้พักร้อน', 'headerVacAccrued': 'พักร้อนสะสม', 'headerSick': 'ลาป่วย', 'headerPersonal': 'ลากิจ', 'headerBirthday': 'วันเกิด', 'headerOther': 'อื่นๆ', 'leaveTypeVacation': 'ลาพักร้อน', 'leaveTypeSick': 'ลาป่วย', 'leaveTypePersonal': 'ลากิจ', 'leaveTypeBirthday': 'ลาวันเกิด', 'leaveTypeOther': 'ลาอื่นๆ',
         'severityBreakdown': 'เคสตามความรุนแรง', 'noSeverityData': 'ไม่มีข้อมูลความรุนแรง', 'headerSeq': 'ลำดับ', 'headerIncidentDate': 'วันที่เกิดเหตุ', 'headerIncidentTime': 'เวลา', 'headerSeverity': 'ความรุนแรง', 'headerOccurrence': 'ครั้งที่', 'headerWorkSection': 'ส่วนงาน', 'headerDetails': 'รายละเอียด', 'headerCause': 'สาเหตุ', 'headerPrevention': 'มาตรการป้องกัน', 'headerDamageValue': 'มูลค่าความเสียหาย', 'headerInsuranceClaim': 'การเคลม', 'headerActionTaken': 'การดำเนินการ', 'headerPenalty': 'บทลงโทษ', 'headerRemarks': 'หมายเหตุ', 'headerLocation': 'สถานที่',
         'chartRawMaterial': 'SSRM', 'chartCoil': 'COIL', 'chartFilmScrap': 'FILM', 'headerAverage': 'เฉลี่ย', 'headerMin': 'ต่ำสุด', 'headerMax': 'สูงสุด',
@@ -143,7 +144,7 @@ const translations = {
         'permanentEmployees': 'พนักงานประจำ',
         'additionalManpowerNeeded': 'ต้องการพนักงานเพิ่ม',
         'totalDepartments': 'จำนวนส่วนงาน',
-        'manpowerVsCurrentByDept': 'เปรียบเทียบกำลังคน (Manpower vs. Current) ตามแผนก',
+        'manpowerVsCurrentByDept': 'เปรียเปรียบเทียบกำลังคน (Manpower vs. Current) ตามแผนก',
         'totalWarnings': 'ใบเตือนทั้งหมด',
         'verbalWarnings': 'ใบเตือนวาจา',
         'writtenWarnings': 'ใบเตือนลายลักษณ์อักษร',
@@ -156,7 +157,7 @@ const translations = {
         'top10SickLeaveEmployees': '10 อันดับที่ลาป่วยรวมสูงสุด',
         'top10PersonalLeaveEmployees': '10 อันดับที่ลากิจรวมสูงสุด',
         'trainingReport': 'รายงานการฝึกอบรม',
-        'turnoverReport': 'รายงานพนักงานเข้า-ออก', 'totalTurnover': 'พนักงานที่ลาออกทั้งหมด', 'avgTenure': 'อายุงานเฉลี่ย (ปี)', 'topReasonForLeaving': 'สาเหตุการลาออกสูงสุด', 'topDeptByTurnover': 'แผนกที่ลาออกสูงสุด', 'monthlyTurnover': 'การลาออกรายเดือน', 'turnoverByReason': 'การลาออกตามเหตุผล', 'turnoverByDept': 'การลาออกตามแผนก', 'turnoverDetails': 'รายละเอียดการลาออก', 'searchTurnover': 'ค้นหาด้วยชื่อ, แผนก, เหตุผล...', 'headerHireDate': 'วันที่เริ่มงาน', 'headerTerminationDate': 'วันที่ลาออก', 'headerReasonType': 'ประเภทการลาออก', 'headerReasonDetail': 'รายละเอียดเหตุผล', 'headerTenure': 'อายุงาน (ปี)',
+        'turnoverReport': 'รายงานพนักงานเข้า-ออก', 'totalTurnover': 'พนักงานที่ลาออกทั้งหมด', 'avgTurnover': 'พนักงานที่ลาออกทั้งหมด', 'avgTenure': 'อายุงานเฉลี่ย (ปี)', 'topReasonForLeaving': 'สาเหตุการลาออกสูงสุด', 'topDeptByTurnover': 'แผนกที่ลาออกสูงสุด', 'monthlyTurnover': 'การลาออกรายเดือน', 'turnoverByReason': 'การลาออกตามเหตุผล', 'turnoverByDept': 'การลาออกตามแผนก', 'turnoverDetails': 'รายละเอียดการลาออก', 'searchTurnover': 'ค้นหาด้วยชื่อ, แผนก, เหตุผล...', 'headerHireDate': 'วันที่เริ่มงาน', 'headerTerminationDate': 'วันที่ลาออก', 'headerReasonType': 'ประเภทการลาออก', 'headerReasonDetail': 'รายละเอียดเหตุผล', 'headerTenure': 'อายุงาน (ปี)',
         'newHiresByMonth': 'จำนวนพนักงานเริ่มงานใหม่',
         'resignationsByMonth': 'จำนวนพนักงานลาออก',
         'turnoverByDepartmentChart': 'พนักงานเข้า-ออกตามแผนก',
@@ -205,38 +206,20 @@ interface LanguageContextType {
     t: (key: keyof Translations) => string;
 }
 
-const getInitialState = <T,>(key: string, defaultValue: T): T => {
-    try {
-        const storedValue = localStorage.getItem(key);
-        if (storedValue) {
-            return JSON.parse(storedValue) as T;
-        }
-    } catch (error) {
-        console.error(`Error reading "${key}" from localStorage`, error);
-        localStorage.removeItem(key);
-    }
-    return defaultValue;
-};
-
 const LanguageContext = createContext<LanguageContextType | null>(null);
 
-// FIX: Explicitly define props type to help TypeScript's type inference.
-interface LanguageProviderProps {
-    children: ReactNode;
-}
-
-// FIX: Changed component to be explicitly typed as a React.FC to resolve a subtle type inference issue where the 'children' prop was not being recognized.
-export const LanguageProvider: FC<LanguageProviderProps> = ({ children }) => {
-    const [language, setLanguage] = useState<Language>(getInitialState('language', 'en'));
+export const LanguageProvider: FC<{ children: ReactNode }> = ({ children }) => {
+    const [language, setLanguage] = useState<Language>(() => {
+        const saved = localStorage.getItem('language');
+        return saved ? JSON.parse(saved) : 'en';
+    });
 
     useEffect(() => {
         localStorage.setItem('language', JSON.stringify(language));
         document.body.style.fontFamily = language === 'th' ? "'Sarabun', sans-serif" : "'Inter', sans-serif";
     }, [language]);
 
-    const toggleLanguage = () => {
-        setLanguage(lang => (lang === 'en' ? 'th' : 'en'));
-    };
+    const toggleLanguage = () => setLanguage(lang => (lang === 'en' ? 'th' : 'en'));
 
     const t = (key: keyof Translations): string => {
         return translations[language][key] || key;
@@ -249,10 +232,8 @@ export const LanguageProvider: FC<LanguageProviderProps> = ({ children }) => {
     );
 };
 
-export const useTranslation = (): LanguageContextType => {
+export const useTranslation = () => {
     const context = useContext(LanguageContext);
-    if (!context) {
-        throw new Error('useTranslation must be used within a LanguageProvider');
-    }
+    if (!context) throw new Error('useTranslation must be used within LanguageProvider');
     return context;
 };

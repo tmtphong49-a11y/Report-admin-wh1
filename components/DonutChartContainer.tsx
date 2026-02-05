@@ -18,8 +18,11 @@ const DonutChartContainer: React.FC<DonutChartContainerProps> = ({ spotlightKpis
           {spotlightKpis.map(kpi => (
               <DonutChartCard
                   key={kpi.title}
+                  kpiNo={kpi.kpiNo}
                   title={kpi.title}
                   value={kpi.value}
+                  subValue={kpi.subValue}
+                  target={kpi.target}
                   icon={kpi.icon}
                   color={kpi.color}
               />

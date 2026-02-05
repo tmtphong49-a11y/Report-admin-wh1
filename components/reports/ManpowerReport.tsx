@@ -18,10 +18,8 @@ interface ManpowerReportProps {
 }
 
 const ManpowerReport: React.FC<ManpowerReportProps> = ({ manpowerData, theme }) => {
-    // FIX: Add default values to prevent crash when manpowerData is null, undefined, or an empty object.
     const { kpis = [], tableData = [], departmentComparisonData = [] } = manpowerData || {};
     const { t } = useTranslation();
-    const [activeTab, setActiveTab] = useState('manpower'); // 'manpower', 'org_wh1'
     const [manpowerSearchTerm, setManpowerSearchTerm] = useState('');
     const [expandedDepts, setExpandedDepts] = useState<Set<string>>(new Set());
 
@@ -53,7 +51,7 @@ const ManpowerReport: React.FC<ManpowerReportProps> = ({ manpowerData, theme }) 
         if (manpowerSearchTerm !== '') {
             setExpandedDepts(new Set(groupedManpowerData.map(g => g[0])));
         } else if (groupedManpowerData.length > 0) {
-            setExpandedDepts(new Set([groupedManpowerData[0][0]])); // Expand first group by default
+            setExpandedDepts(new Set([groupedManpowerData[0][0]])); 
         } else {
             setExpandedDepts(new Set());
         }
@@ -78,7 +76,7 @@ const ManpowerReport: React.FC<ManpowerReportProps> = ({ manpowerData, theme }) 
     const comparisonChartData = useMemo(() => {
         if (!departmentComparisonData) return [];
         return [...departmentComparisonData]
-            .sort((a, b) => (b.manpower + b.current) - (a.manpower + a.current)) // sort by total
+            .sort((a, b) => (b.manpower + b.current) - (a.manpower + a.current)) 
             .slice(0, 15);
     }, [departmentComparisonData]);
 
@@ -96,21 +94,33 @@ const ManpowerReport: React.FC<ManpowerReportProps> = ({ manpowerData, theme }) 
             const data: DepartmentComparison = payload[0].payload;
             
             return (
-                <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm p-4 border border-light-border dark:border-dark-border rounded-lg shadow-lg max-w-sm">
-                    <p className="label text-lg font-semibold text-light-text-primary dark:text-dark-text-primary mb-2">{`${label}`}</p>
-                    <p className="intro text-brand-secondary font-bold mb-2">{`${t('additionalManpowerNeeded')}: ${data.needed}`}</p>
-                    {data.neededPositions && data.neededPositions.length > 0 && (
+                <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-5 border border-light-border dark:border-dark-border rounded-xl shadow-2xl max-w-sm ring-1 ring-black/5">
+                    <div className="border-b border-light-border dark:border-dark-border pb-3 mb-3">
+                        <p className="text-lg font-black text-light-text-primary dark:text-dark-text-primary leading-tight">{label}</p>
+                        <p className="text-brand-danger font-black text-sm uppercase tracking-wider mt-1">
+                            {t('additionalManpowerNeeded')}: {data.needed} {t('employees')}
+                        </p>
+                    </div>
+                    {data.neededPositions && data.neededPositions.length > 0 ? (
                         <div>
-                            <h4 className="font-semibold text-sm text-light-text-primary dark:text-dark-text-primary border-b border-light-border dark:border-dark-border pb-1 mb-2">{t('positionsNeeded' as any)}</h4>
-                            <ul className="space-y-1 text-sm max-h-48 overflow-y-auto">
-                                {data.neededPositions.map(p => (
-                                    <li key={p.position} className="flex justify-between">
-                                        <span className="text-light-text-secondary dark:text-dark-text-secondary truncate pr-2" title={p.position}>{p.position}</span>
-                                        <span className="font-semibold text-light-text-primary dark:text-dark-text-primary">{p.count}</span>
-                                    </li>
+                            <h4 className="font-bold text-[11px] text-light-text-secondary dark:text-dark-text-secondary uppercase tracking-widest mb-2">
+                                {t('positionsNeeded' as any)}
+                            </h4>
+                            <div className="space-y-2 max-h-[250px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-brand-primary/20">
+                                {data.neededPositions.map((p, idx) => (
+                                    <div key={idx} className="flex justify-between items-center bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg border border-light-border dark:border-dark-border/50">
+                                        <span className="text-xs font-semibold text-light-text-primary dark:text-dark-text-primary truncate pr-4" title={p.position}>
+                                            {p.position}
+                                        </span>
+                                        <span className="px-2 py-0.5 bg-brand-primary text-white text-[10px] font-black rounded-md">
+                                            {p.count}
+                                        </span>
+                                    </div>
                                 ))}
-                            </ul>
+                            </div>
                         </div>
+                    ) : (
+                        <p className="text-xs italic text-light-text-secondary dark:text-dark-text-secondary">No specific position details available.</p>
                     )}
                 </div>
             );
@@ -225,8 +235,8 @@ const ManpowerReport: React.FC<ManpowerReportProps> = ({ manpowerData, theme }) 
                                                         </div>
                                                     </td>
                                                 </tr>
-                                                {isDeptExpanded && group.rows.map(row => (
-                                                    <tr key={row.employeeId} className="hover:bg-slate-50 dark:hover:bg-dark-bg/50">
+                                                {isDeptExpanded && group.rows.map((row, idx) => (
+                                                    <tr key={row.employeeId || idx} className="hover:bg-slate-50 dark:hover:bg-dark-bg/50">
                                                         <td className="p-4 text-sm whitespace-nowrap">{row.id}</td>
                                                         <td className="p-4 text-sm whitespace-nowrap">{row.employeeId}</td>
                                                         <td className="p-4 text-sm whitespace-nowrap">{row.name}</td>
@@ -234,8 +244,8 @@ const ManpowerReport: React.FC<ManpowerReportProps> = ({ manpowerData, theme }) 
                                                         <td className="p-4 text-sm whitespace-nowrap">{row.department}</td>
                                                         <td className="p-4 text-sm whitespace-nowrap">{row.grade}</td>
                                                         <td className="p-4 text-sm whitespace-nowrap">{row.status}</td>
-                                                        <td className="p-4 text-sm whitespace-nowrap">{row.manpower}</td>
-                                                        <td className="p-4 text-sm whitespace-nowrap">{row.current}</td>
+                                                        <td className="p-4 text-sm whitespace-nowrap font-bold text-brand-success">{row.manpower}</td>
+                                                        <td className="p-4 text-sm whitespace-nowrap font-bold text-brand-primary">{row.current}</td>
                                                     </tr>
                                                 ))}
                                             </React.Fragment>
@@ -262,5 +272,5 @@ const ManpowerReport: React.FC<ManpowerReportProps> = ({ manpowerData, theme }) 
         </div>
     );
 };
-// FIX: Add default export for the ManpowerReport component to be used in App.tsx.
+
 export default ManpowerReport;

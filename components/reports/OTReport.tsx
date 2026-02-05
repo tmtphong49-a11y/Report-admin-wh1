@@ -3,7 +3,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { useTranslation } from '../../context/LanguageProvider';
 import { Kpi, ChartDataPoint, OtRow, OtAverageRow } from '../../types';
 import KPICard from '../KPICard';
-import { DocumentTextIcon, MagnifyingGlassIcon, ChevronDownIcon, CurrencyDollarIcon } from '../icons';
+import { DocumentTextIcon, MagnifyingGlassIcon, ChevronDownIcon } from '../icons';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList } from 'recharts';
 
 interface OTReportProps {
@@ -42,7 +42,7 @@ const OTReport: React.FC<OTReportProps> = ({ tableData, kpis, chartData, otAvera
             }
             return newSet;
         });
-        setExpandedRowId(null); // Collapse employee row when department is toggled
+        setExpandedRowId(null);
     };
     
     const monthNames = useMemo(() => [
@@ -57,21 +57,17 @@ const OTReport: React.FC<OTReportProps> = ({ tableData, kpis, chartData, otAvera
     const filteredData = useMemo(() => tableData.filter(row => {
         const searchString = searchTerm.toLowerCase();
         return (
-            row.id.toLowerCase().includes(searchString) ||
             row.employeeId.toLowerCase().includes(searchString) ||
             row.name.toLowerCase().includes(searchString) ||
             row.position.toLowerCase().includes(searchString) ||
-            row.department.toLowerCase().includes(searchString) ||
-            row.grade.toLowerCase().includes(searchString) ||
-            row.status.toLowerCase().includes(searchString) ||
-            String(row.totalOT).toLowerCase().includes(searchString)
+            row.department.toLowerCase().includes(searchString)
         );
     }), [tableData, searchTerm]);
 
     const groupedByDepartment = useMemo(() => {
         const groups: { [key: string]: { rows: OtRow[], subtotal: number } } = {};
         filteredData.forEach(row => {
-            const key = row.department && row.department.trim() !== '' ? row.department : 'OTHER';
+            const key = row.department || 'OTHER';
             if (!groups[key]) {
                 groups[key] = { rows: [], subtotal: 0 };
             }
@@ -116,7 +112,7 @@ const OTReport: React.FC<OTReportProps> = ({ tableData, kpis, chartData, otAvera
     }, [tableData]);
 
     const sortedAveragesData = useMemo(() => {
-        return [...(otAveragesByDept || [])].sort((a, b) => a.department.localeCompare(b.department));
+        return [...(otAveragesByDept || [])].sort((a, b) => b.avgOtHoursPerWeek - a.avgOtHoursPerWeek);
     }, [otAveragesByDept]);
     
     const tickColor = theme === 'dark' ? '#94A3B8' : '#64748B';
@@ -141,20 +137,6 @@ const OTReport: React.FC<OTReportProps> = ({ tableData, kpis, chartData, otAvera
         return null;
     };
 
-    const DepartmentTooltip = ({ active, payload, label }: any) => {
-        if (active && payload && payload.length) {
-            const data = payload[0].payload;
-            return (
-                <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm p-4 border border-light-border dark:border-dark-border rounded-lg shadow-lg">
-                    <p className="label text-lg font-semibold text-light-text-primary dark:text-dark-text-primary">{label}</p>
-                    <p style={{ color: '#EC4899' }}>{`${t('totalHours')}: ${data.totalHours.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</p>
-                    <p style={{ color: '#10B981' }}>{`${t('totalOtPay')}: ฿${data.totalPay.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</p>
-                </div>
-            );
-        }
-        return null;
-    };
-
     if (tableData.length === 0) {
         return (
             <div className="mt-8 flex items-center justify-center bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-lg p-16">
@@ -172,8 +154,9 @@ const OTReport: React.FC<OTReportProps> = ({ tableData, kpis, chartData, otAvera
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                 {kpis.map((kpi, index) => <KPICard key={index} {...kpi} title={t(kpi.title as any)} />)}
             </div>
+
             <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl p-6 h-[480px] shadow-lg">
-                <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6">{t('monthlyOvertimeHoursAndPay')}</h3>
+                <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6 tracking-tight">{t('monthlyOvertimeHoursAndPay')}</h3>
                 <ResponsiveContainer width="100%" height="90%">
                     <BarChart
                         data={chartData}
@@ -190,8 +173,70 @@ const OTReport: React.FC<OTReportProps> = ({ tableData, kpis, chartData, otAvera
                     </BarChart>
                 </ResponsiveContainer>
             </div>
+
+            {/* Average OT Section */}
+            <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-lg flex flex-col p-6 overflow-hidden">
+                <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
+                    <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary">{t('averageOtReport' as any)}</h3>
+                </div>
+
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
+                    <div className="h-[400px]">
+                        <ResponsiveContainer width="100%" height="100%">
+                            <BarChart
+                                data={sortedAveragesData}
+                                margin={{ top: 20, right: 30, left: 20, bottom: 60 }}
+                            >
+                                <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? '#334155' : '#E2E8F0'} />
+                                <XAxis dataKey="department" stroke={tickColor} tick={{ fill: tickColor, fontSize: 10 }} angle={-45} textAnchor="end" interval={0} />
+                                <YAxis stroke={tickColor} tick={{ fill: tickColor }} />
+                                <Tooltip
+                                    cursor={{ fill: theme === 'dark' ? 'rgba(100, 116, 139, 0.1)' : 'rgba(203, 213, 225, 0.2)' }}
+                                    contentStyle={{
+                                        backgroundColor: theme === 'dark' ? '#1E293B' : '#FFFFFF',
+                                        borderColor: theme === 'dark' ? '#334155' : '#E2E8F0',
+                                    }}
+                                    formatter={(value: number) => value.toFixed(2)}
+                                />
+                                <Legend verticalAlign="top" height={36}/>
+                                <Bar dataKey="avgOtHoursPerMonth" name={t('headerAvgOtMonth' as any)} fill="#6366F1" radius={[4, 4, 0, 0]}>
+                                     <LabelList dataKey="avgOtHoursPerMonth" position="top" style={{ fill: tickColor, fontSize: 11 }} formatter={(v: number) => v.toFixed(1)} />
+                                </Bar>
+                                <Bar dataKey="avgOtHoursPerWeek" name={t('headerAvgOtWeek' as any)} fill="#10B981" radius={[4, 4, 0, 0]}>
+                                    <LabelList dataKey="avgOtHoursPerWeek" position="top" style={{ fill: tickColor, fontSize: 11 }} formatter={(v: number) => v.toFixed(1)} />
+                                </Bar>
+                            </BarChart>
+                        </ResponsiveContainer>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm text-left">
+                            <thead className="bg-slate-50 dark:bg-dark-bg text-xs uppercase text-light-text-secondary dark:text-dark-text-secondary">
+                                <tr className="border-b border-light-border dark:border-dark-border">
+                                    <th className="p-4 font-bold tracking-wider">{t('department')}</th>
+                                    <th className="p-4 font-bold tracking-wider text-right">{t('headerEmployeeCount' as any)}</th>
+                                    <th className="p-4 font-bold tracking-wider text-right">{t('headerTotalOtHours' as any)}</th>
+                                    <th className="p-4 font-bold tracking-wider text-right">{t('headerAvgOtMonth' as any)}</th>
+                                    <th className="p-4 font-bold tracking-wider text-right">{t('headerAvgOtWeek' as any)}</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-light-border dark:divide-dark-border">
+                                {sortedAveragesData.map((item, idx) => (
+                                    <tr key={item.department} className={`hover:bg-slate-50 dark:hover:bg-dark-bg/50 transition-colors ${idx % 2 === 0 ? 'bg-white dark:bg-dark-card' : 'bg-slate-50/30 dark:bg-dark-bg/20'}`}>
+                                        <td className="p-4 font-bold text-light-text-primary dark:text-dark-text-primary">{item.department}</td>
+                                        <td className="p-4 text-right font-medium text-light-text-secondary dark:text-dark-text-secondary">{item.employeeCount}</td>
+                                        <td className="p-4 text-right font-semibold text-light-text-primary dark:text-dark-text-primary">{item.totalOtHours.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
+                                        <td className="p-4 text-right font-bold text-brand-primary bg-brand-primary/5">{item.avgOtHoursPerMonth.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                        <td className="p-4 text-right font-black text-brand-success bg-brand-success/5">{item.avgOtHoursPerWeek.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
-                {/* Top Employees Chart */}
                  <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-lg flex flex-col p-6 h-[480px]">
                     <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6">{t('top10EmployeesByOT')}</h3>
                     <ResponsiveContainer width="100%" height="90%">
@@ -216,14 +261,13 @@ const OTReport: React.FC<OTReportProps> = ({ tableData, kpis, chartData, otAvera
                                 }}
                                 formatter={(value: number) => value.toFixed(2)}
                             />
-                            <Bar dataKey="totalOT" name={t('totalHours')} fill="#8B5CF6">
+                            <Bar dataKey="totalOT" name={t('totalHours')} fill="#8B5CF6" radius={[0, 4, 4, 0]}>
                                 <LabelList dataKey="totalOT" position="right" style={{ fill: tickColor, fontSize: 12 }} formatter={(value: number) => value.toFixed(2)} />
                             </Bar>
                         </BarChart>
                     </ResponsiveContainer>
                 </div>
 
-                {/* Top Departments Chart */}
                 <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-lg flex flex-col p-6 h-[480px]">
                     <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6">{t('top10DepartmentsByOT')}</h3>
                      <ResponsiveContainer width="100%" height="90%">
@@ -241,64 +285,17 @@ const OTReport: React.FC<OTReportProps> = ({ tableData, kpis, chartData, otAvera
                             />
                             <Tooltip
                                 cursor={{ fill: theme === 'dark' ? 'rgba(100, 116, 139, 0.1)' : 'rgba(203, 213, 225, 0.2)' }}
-                                content={<DepartmentTooltip />}
-                            />
-                            <Bar dataKey="totalHours" name={t('totalHours')} fill="#EC4899">
-                                <LabelList dataKey="totalHours" position="right" style={{ fill: tickColor, fontSize: 12 }} formatter={(value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} />
-                            </Bar>
-                        </BarChart>
-                    </ResponsiveContainer>
-                </div>
-            </div>
-
-            <div className="bg-light-card dark:bg-dark-card border border-light-border dark:border-dark-border rounded-xl shadow-lg flex flex-col p-6">
-                <h3 className="text-xl font-bold text-light-text-primary dark:text-dark-text-primary mb-6">{t('averageOtReport' as any)}</h3>
-                <div className="h-[400px]">
-                    <ResponsiveContainer width="100%" height="100%">
-                        <BarChart
-                            data={sortedAveragesData}
-                            margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
-                        >
-                            <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? '#334155' : '#E2E8F0'} />
-                            <XAxis dataKey="department" stroke={tickColor} tick={{ fill: tickColor, fontSize: 12 }} />
-                            <YAxis stroke={tickColor} tick={{ fill: tickColor }} />
-                            <Tooltip
-                                cursor={{ fill: theme === 'dark' ? 'rgba(100, 116, 139, 0.1)' : 'rgba(203, 213, 225, 0.2)' }}
                                 contentStyle={{
                                     backgroundColor: theme === 'dark' ? '#1E293B' : '#FFFFFF',
                                     borderColor: theme === 'dark' ? '#334155' : '#E2E8F0',
                                 }}
-                                formatter={(value: number) => value.toFixed(2)}
+                                formatter={(value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                             />
-                            <Legend />
-                            <Bar dataKey="avgOtHoursPerMonth" name={t('headerAvgOtMonth' as any)} fill="#F59E0B" />
-                            <Bar dataKey="avgOtHoursPerWeek" name={t('headerAvgOtWeek' as any)} fill="#10B981" />
+                            <Bar dataKey="totalHours" name={t('totalHours')} fill="#EC4899" radius={[0, 4, 4, 0]}>
+                                <LabelList dataKey="totalHours" position="right" style={{ fill: tickColor, fontSize: 12 }} formatter={(value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} />
+                            </Bar>
                         </BarChart>
                     </ResponsiveContainer>
-                </div>
-                <div className="mt-6 overflow-x-auto">
-                    <table className="w-full text-sm text-left">
-                        <thead className="bg-slate-50 dark:bg-dark-bg text-xs uppercase text-light-text-secondary dark:text-dark-text-secondary">
-                            <tr>
-                                <th className="p-2 font-semibold tracking-wider">Department</th>
-                                <th className="p-2 font-semibold tracking-wider text-right">{t('headerEmployeeCount' as any)}</th>
-                                <th className="p-2 font-semibold tracking-wider text-right">{t('headerTotalOtHours' as any)}</th>
-                                <th className="p-2 font-semibold tracking-wider text-right">{t('headerAvgOtMonth' as any)}</th>
-                                <th className="p-2 font-semibold tracking-wider text-right">{t('headerAvgOtWeek' as any)}</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-light-border dark:divide-dark-border">
-                            {sortedAveragesData.map(item => (
-                                <tr key={item.department} className="hover:bg-slate-50 dark:hover:bg-dark-bg/50">
-                                    <td className="p-2 font-medium text-light-text-primary dark:text-dark-text-primary">{item.department}</td>
-                                    <td className="p-2 text-right">{item.employeeCount}</td>
-                                    <td className="p-2 text-right">{item.totalOtHours.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                                    <td className="p-2 text-right">{item.avgOtHoursPerMonth.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                                    <td className="p-2 text-right">{item.avgOtHoursPerWeek.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
                 </div>
             </div>
 
@@ -341,9 +338,13 @@ const OTReport: React.FC<OTReportProps> = ({ tableData, kpis, chartData, otAvera
                                                     <ChevronDownIcon 
                                                         className={`h-5 w-5 transition-transform duration-200 text-light-text-secondary dark:text-dark-text-secondary ${isDeptExpanded ? 'rotate-180' : ''}`} 
                                                     />
-                                                    <span className="text-sm font-semibold text-light-text-primary dark:text-dark-text-primary">{dept}</span>
+                                                    <span className="text-sm font-bold text-light-text-primary dark:text-dark-text-primary uppercase tracking-wide">{dept}</span>
+                                                    <span className="text-xs text-light-text-secondary dark:text-dark-text-secondary">({group.rows.length} {t('employees')})</span>
                                                 </div>
-                                                <span className="text-sm font-semibold text-brand-primary">{group.subtotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                                <div className="flex items-center gap-4">
+                                                    <span className="text-xs font-bold text-light-text-secondary uppercase">Total Dept OT:</span>
+                                                    <span className="text-sm font-black text-brand-primary">{group.subtotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} hrs</span>
+                                                </div>
                                             </div>
                                         </td>
                                     </tr>
@@ -351,21 +352,21 @@ const OTReport: React.FC<OTReportProps> = ({ tableData, kpis, chartData, otAvera
                                         const isExpanded = expandedRowId === row.id;
                                         return (
                                         <React.Fragment key={row.id}>
-                                            <tr onClick={() => handleRowToggle(row.id)} className="hover:bg-slate-50 dark:hover:bg-dark-bg/50 transition-colors cursor-pointer">
+                                            <tr onClick={() => handleRowToggle(row.id)} className="hover:bg-slate-50 dark:hover:bg-dark-bg/50 transition-colors cursor-pointer group">
                                                 <td className="p-4">
                                                     <ChevronDownIcon 
                                                         className={`h-5 w-5 transition-transform duration-200 text-light-text-secondary dark:text-dark-text-secondary ${isExpanded ? 'rotate-180' : ''}`} 
                                                     />
                                                 </td>
-                                                <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary whitespace-nowrap">{row.name}</td>
-                                                <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary whitespace-nowrap">{row.position}</td>
-                                                <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary whitespace-nowrap">{row.department}</td>
+                                                <td className="p-4 text-sm text-light-text-primary dark:text-dark-text-primary whitespace-nowrap font-medium group-hover:text-brand-primary">{row.name}</td>
+                                                <td className="p-4 text-sm text-light-text-secondary dark:text-dark-text-secondary whitespace-nowrap">{row.position}</td>
+                                                <td className="p-4 text-sm text-light-text-secondary dark:text-dark-text-secondary whitespace-nowrap">{row.department}</td>
                                                 <td className="p-4 text-sm font-bold text-brand-primary whitespace-nowrap text-right">{row.totalOT.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                                             </tr>
                                             {isExpanded && (
                                                 <tr className="bg-slate-200/50 dark:bg-dark-bg/50">
                                                     <td colSpan={headers.length + 1} className="p-0">
-                                                        <div className="bg-light-bg dark:bg-dark-bg/50 p-6">
+                                                        <div className="bg-light-bg dark:bg-dark-bg/50 p-6 border-l-4 border-brand-primary">
                                                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-6 mb-6">
                                                                 <DetailItem label={t('headerEmployeeId')} value={row.employeeId} />
                                                                 <DetailItem label={t('headerGrade')} value={row.grade} />
@@ -375,19 +376,19 @@ const OTReport: React.FC<OTReportProps> = ({ tableData, kpis, chartData, otAvera
                                                                 <DetailItem label={t('totalOtPay')} value={`฿${row.totalOTPay.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
                                                             </div>
                                                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                                                                <div>
-                                                                    <h4 className="font-semibold mb-3 text-light-text-primary dark:text-dark-text-primary">{t('monthlyOvertimeHours')}</h4>
+                                                                <div className="bg-white dark:bg-dark-card p-4 rounded-xl border border-light-border dark:border-dark-border shadow-sm">
+                                                                    <h4 className="font-bold mb-4 text-sm text-brand-primary uppercase tracking-wider border-b border-light-border dark:border-dark-border pb-2">{t('monthlyOvertimeHours')}</h4>
                                                                     <div className="grid grid-cols-4 gap-3">
                                                                         {row.monthlyOT.map((ot, index) => (
-                                                                            <DetailItem key={index} label={monthNames[index]} value={ot.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} />
+                                                                            <DetailItem key={index} label={monthNames[index]} value={ot.toLocaleString('en-US', { minimumFractionDigits: 1 })} />
                                                                         ))}
                                                                     </div>
                                                                 </div>
-                                                                <div>
-                                                                    <h4 className="font-semibold mb-3 text-light-text-primary dark:text-dark-text-primary">{t('monthlyOvertimePay')}</h4>
+                                                                <div className="bg-white dark:bg-dark-card p-4 rounded-xl border border-light-border dark:border-dark-border shadow-sm">
+                                                                    <h4 className="font-bold mb-4 text-sm text-brand-success uppercase tracking-wider border-b border-light-border dark:border-dark-border pb-2">{t('monthlyOvertimePay')}</h4>
                                                                     <div className="grid grid-cols-4 gap-3">
                                                                         {row.monthlyOTPay.map((pay, index) => (
-                                                                            <DetailItem key={index} label={monthNames[index]} value={`฿${pay.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} />
+                                                                            <DetailItem key={index} label={monthNames[index]} value={`฿${pay.toLocaleString('en-US', { minimumFractionDigits: 0 })}`} />
                                                                         ))}
                                                                     </div>
                                                                 </div>
